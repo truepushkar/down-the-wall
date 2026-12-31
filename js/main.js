@@ -4,7 +4,9 @@ import {Pipe,V3,U,SUN} from './core.js'
 import {makeSky} from './sky.js'
 import * as K from './track.js'
 import {Ride,drawPose} from './ride.js'
-import {pilot} from './pilot.js'
+import {pilot,stuntPilot} from './pilot.js'
+import {Stunts} from './stunts.js'
+import {layout,warm} from './course.js'
 import {sharpen} from './tex.js'
 const Q = new URLSearchParams(location.search), cl = (x,a,b) => Math.min(b, Math.max(a, x)), mix = (a,b,k) => a+(b-a)*k,
   ez = (r,dt) => 1-Math.exp(-r*dt), sm = (a,b,x) => {
@@ -34,10 +36,11 @@ const mod = async n => {
     }
 }
 const night = Q.get("world") === "diwali"
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches
 const TEST = Q.has('man') || Q.has('bot')
 // ------------------------------------------------------------------ interface (a silent stand-in when it is absent)
 const none = () => {},
-  stub = () => ({settings:{},on:{},load:none,ready:none,show:none,hud:none,jump:none,hint:none,did:none,stub:1,charge:none,finish:none,error:console.error})
+  stub = () => ({settings:{},on:{},load:none,ready:none,show:none,hud:none,jump:none,hint:none,did:none,stub:1,charge:none,finish:none,score:none,trick:none,toast:none,setGame:none,error:console.error})
 let ui = stub(), snd = null;
 if (!Q.has('noui') && document.querySelector('#ui'))
   try{ui = (await import('./ui.js')).makeUI()}catch(e){console.warn('ui', e.message)}
@@ -62,6 +65,7 @@ R.setPixelRatio(1)
 // Pipe.render works out the places once per picture, not once per shadow map
 const nightSky = night ? (await import("./night.js")).sky : ""
 const S = new T.Scene, C = new T.PerspectiveCamera(66,16/9,.08,3e4), P = new Pipe(R,S,C,makeSky,nightSky), mods = {};
+if (night) P.fin.uniforms.uG.value.set(.13, 1.27, 1.2, 1.06)
 S.matrixAutoUpdate = false;
 S.matrixWorldAutoUpdate = false
 const ride = new Ride({event}), r = ride.r, st = {cam:C.position,s:K.START,rider:V3(0, -999, 0),mode:'menu',q:'high',r,ride}
@@ -148,7 +152,7 @@ const key = {},
     zero() {this.yaw = this.pitch = this.ty = this.tp = this.py = this.pp = this.gx = this.gy = this.back = 0}
   },
   A = (...k) => k.some(x => key[x]) ? 1 : 0
-const GAMEK = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','KeyQ','KeyR'])
+const GAMEK = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','KeyE','KeyQ','KeyR','KeyF','KeyC'])
 addEventListener('keydown', e => {
   if (st.mode == 'play') {
     if (GAMEK.has(e.code)) e.preventDefault();
@@ -229,7 +233,7 @@ const lock = () => {
 let gpPrev = []
 function input(dt) {
   const i = ride.inp;
-  let gx = 0, gb = 0, gp = 0, gj = 0, gn = 0, gw = 0, gh = 0, gs = 0;
+  let gx = 0, gb = 0, gp = 0, gj = 0, gn = 0, gw = 0, gh = 0, gs = 0, gt = 0, gc = 0;
   const g = navigator.getGamepads ? [...navigator.getGamepads()].find(x => x && x.mapping == 'standard') : null
   if (g) {
     const d = (v,z=.14) => Math.abs(v) < z ? 0 : (v-Math.sign(v)*z)/(1-z);
@@ -240,6 +244,11 @@ function input(dt) {
     gj = g.buttons[0].pressed;
     gh = g.buttons[2].pressed;
     gs = g.buttons[1].pressed;
+    if (ride.stunt) {
+      gt = g.buttons[4].pressed;
+      gw = g.buttons[5].pressed;
+      gc = g.buttons[13]?.pressed
+    }
     const lx = d(g.axes[2]), ly = d(g.axes[3]);
     look.gx += (lx-look.gx)*ez(16, dt);
     look.gy += (ly-look.gy)*ez(16, dt);
@@ -260,24 +269,41 @@ function input(dt) {
   i.pedal = up ? 1 : 0;
   i.brake = dn ? 1 : 0;
   i.jump = A('Space') || gj ? 1 : 0;
-  i.nose = r.air ? cl((A('KeyS', 'ArrowDown')-A('KeyW', 'ArrowUp'))+(-gn), -1, 1) : 0;
+  i.nose = r.air || ride.stunt ? cl((A('KeyS', 'ArrowDown')-A('KeyW', 'ArrowUp'))+(-gn), -1, 1) : 0;
   i.nohand = A('ShiftLeft', 'ShiftRight') || gh ? 1 : 0;
   i.superman = A('KeyE') || gs ? 1 : 0;
-  i.whip = A('KeyQ') || gw ? 1 : 0
+  i.whip = A('KeyQ') || gw ? 1 : 0;
+  i.table = ride.stunt && (A('KeyF') || gt) ? 1 : 0;
+  i.cancan = ride.stunt && (A('KeyC') || gc) ? 1 : 0;
+  i.boost = i.nohand;
+  i.wheel = i.whip
 }
 // ------------------------------------------------------------------ events of the ride
 let snap = 1
 function event(n,f,d) {
+  if (game != 'time') {
+    stunts.event(n, f, d);
+    if (n == 'lap') {
+      nextLap();
+      snap = 1;
+      veil = 1;
+      mods.loose?.event?.('start')
+    }
+  }
+  mods.props?.event?.(n, f, d, r);
   snd?.event?.(n, f, d);
   mods.life?.event?.(n, f, d, r);
   mods.wall?.event?.(n, f, d, r);
   mods.towers?.event?.(n, f, d, r);
   mods.loose?.event?.(n, f, d, r);
-  if (n == 'jump' && d == 'pop') ui.did('jump');
+  if (n == 'jump' && d == 'pop') {
+    ui.did('jump');
+    if (ride.plank) ui.did('ramp')
+  }
   if (n == 'trick' && d == 'whip') ui.did('whip');
   if (n == 'land' && ride.big && d.d > 50) ui.did('leap');
   if (n == 'start') mods.crash?.stop?.();
-  if (n == 'land' && d.t > .75 && d.d > 9) {
+  if (n == 'land' && d.t > .75 && d.d > 9 && game == 'time') {
     _a.set(r.x, r.y+2.4, r.z).project(C);
     ui.jump(d.d, _a.z < 1 ? {x:(_a.x*.5+.5)*innerWidth,y:(.5-_a.y*.5)*innerHeight-innerHeight*.06} : {})
   }
@@ -303,7 +329,8 @@ function finish() {
 function ended() {
   mode('end');
   document.exitPointerLock?.();
-  ui.finish({time:ride.time,jump:ride.best,falls:ride.falls})
+  if (game == 'time') ui.finish({time:ride.time,jump:ride.best,falls:ride.falls});
+  else ui.finish({game,time:ride.time,jump:ride.best,falls:ride.falls,score:stunts.score,combo:stunts.best,laps:stunts.laps,goals:[...stunts.done]})
 }
 // ------------------------------------------------------------------ modes
 function mode(m) {
@@ -312,7 +339,78 @@ function mode(m) {
   document.documentElement.dataset.mode = m;
   if (m == 'play') snd?.resume?.(); else if (m == 'pause') snd?.pause?.()
 }
-function play() {
+// ------------------------------------------------------------------ the three games: 'time' = the wall as it is, 'stunt' = ramps and points, 'endless' = round and round against the clock
+let game = 'time', course = null, ahead = null, seed = 1, over = 0
+const stunts = new Stunts(ride,{emit:say})
+const ready = c => {
+  course = c;
+  ride.course(c);
+  mods.props?.prepare(c).then(() => {if (course == c) P.fresh = true});
+  mods.props?.show(c);
+  mods.crash?.world?.setCourse?.(ride.ramps, ride.obs)
+}
+// the course after this one is worked out and its ramps are built while this one is ridden
+const lookAhead = () => {
+  const n = stunts.laps+2, g = game;
+  clearTimeout(lookAhead.t);
+  lookAhead.t = setTimeout(() => {
+    if (game != g || g != 'endless') return;
+    ahead = layout(seed, n);
+    mods.props?.prepare(ahead)
+  }, 4000)
+}
+function nextLap() {
+  const n = stunts.laps+1;
+  ready(ahead?.lap == n && ahead.seed == seed ? ahead : layout(seed, n));
+  ui.toast('Lap '+n, '', 'lap');
+  lookAhead()
+}
+function setGame(g) {
+  game = g;
+  over = 0;
+  ahead = null;
+  if (g == 'time') {
+    course = null;
+    ride.setMode('time');
+    mods.props?.show(null);
+    mods.crash?.world?.setCourse?.(ride.ramps, ride.obs)
+  } else {
+    seed = g == 'stunt' ? 1 : +Q.get('seed') || 1+(Math.random()*1e6|0);
+    const c = layout(seed, 1, g);
+    ride.setMode(g, c);
+    ready(c);
+    stunts.done = new Set(ui.goals || []);
+    stunts.start(g);
+    if (g == 'endless') lookAhead()
+  }
+  ui.setGame?.(g)
+}
+// what the points have to tell: words for the page, a sound, a light on the course
+function say(n,d) {
+  snd?.event?.('s_'+n, 1, d);
+  if (n == 'trick') {
+    ui.trick(d);
+    if (d.n) {
+      const N = d.name;
+      if (/Back|Front/.test(N)) ui.did('flip');
+      if (/\d60|720|1080/.test(N)) ui.did('spin');
+      if (/Whip|No-hander|Superman|Tabletop|Can-can/.test(N)) ui.did('grab')
+    }
+  }
+  if (n == 'bank') ui.toast('+'+d.pts.toLocaleString('en'), d.time > .05 ? '+'+d.time.toFixed(1)+' s' : '', 'bank');
+  if (n == 'lost') ui.toast('Combo lost', '', 'lost');
+  if (n == 'hoop' || n == 'pickup') mods.props?.take(d);
+  if (n == 'pickup') ui.toast(d.kind == 'clock' ? '+6 s' : 'Boost', '', 'pick');
+  if (n == 'goal') ui.toast(d.text, 'Goal done', 'goal');
+  if (n == 'over') {
+    over = 1;
+    ui.toast('Time is up', '', 'lap');
+    if (!endT) endT = .001
+  }
+}
+function play(g='time') {
+  if (typeof g != 'string') g = 'time';
+  setGame(g);
   try{snd?.start?.()}catch(e){
     snd = null;
     console.warn('sound', e.message)
@@ -344,13 +442,14 @@ function menu() {
   mode('menu');
   mods.crash?.stop?.();
   endT = 0;
+  setGame('time');
   ride.reset(K.START, 0);
   ride.run = 0;
   snap = 1;
   snd?.resume?.()
 }
 Object.assign(ui.on, {
-  play,resume,restart:play,menu,pause,medal:k => snd?.ui?.(k),
+  play:() => play('time'),stunt:() => play('stunt'),endless:() => play('endless'),resume,restart:() => play(game),menu,pause,medal:k => snd?.ui?.(k),
   setting:(k,v) => {
     if (k == 'volume') snd?.volume?.(+v);
     else if (k == 'graphics' || k == 'scale') {
@@ -402,14 +501,16 @@ function camera(dt) {
   cam.g += (cl(sl, -.75, .3)-cam.g)*ez(on ? 2.4 : .5, dt);
   cam.y += (r.y-cam.y)*ez(r.air ? 26 : 20, dt)
   const sp = sm(4, 26, r.v);
-  cam.d += (4.15+1.15*sp+(r.air ? .5 : 0)-cam.d)*ez(2.2, dt);
+  cam.d += (4.15+1.15*sp+(r.air ? game != 'time' && !CALM ? .9+.7*sm(.4, 1.2, r.airT) : .5 : 0)-cam.d)*ez(2.2, dt);
   const fv = (+opt('fov', 72) || 72);
-  cam.f += (fv-6+13*sp-cam.f)*ez(2.6, dt)
-  const yaw = cam.h+look.yaw, pit = cl(-.235+cam.g*.50*Math.cos(look.yaw)+look.pitch, -1.25, .62), cp = Math.cos(pit),
+  cam.f += (fv-6+13*sp+(CALM ? 0 : r.boost*7)-cam.f)*ez(2.6, dt)
+  // Diwali: past the last gate the view swings round the rider to the lit gate and the finale
+  const orb = night && endT && ride.done && !CALM ? sm(0, 2.7, endT) : 0
+  const yaw = cam.h+look.yaw+orb*2.75, pit = cl(-.235+cam.g*.50*Math.cos(look.yaw)+look.pitch+orb*.27, -1.25, .62), cp = Math.cos(pit),
     fx = Math.sin(yaw)*cp, fy = Math.sin(pit), fz = -Math.cos(yaw)*cp
   // aim over the rider's shoulder; the frame leaves room for the view
   const tx = r.x, ty = cam.y+1.38, tz = r.z;
-  let d = cam.d, x = tx-fx*d, y = ty-fy*d+.12, z = tz-fz*d
+  let d = cam.d+orb*2.2, x = tx-fx*d, y = ty-fy*d+.12, z = tz-fz*d
   // stay out of floor, parapets, towers: every limit fades in over some metres and the push is eased, so the eye never jumps
   const ix = x, iy = y, iz = z, up = r.y > K.axisY(cl(r.s, 0, K.LEN-.2))-3   // up: the rider is on the wall, not beside it far below. Measured where he is: on steep stairs the wall behind him is metres higher
   for (let n = 0;n < 2;n++) {
@@ -493,8 +594,17 @@ function camera(dt) {
 export const MENU = {s:21.6,t:-.9,y:1.9,yaw:-3,pitch:-8,fov:52}
 function menuCam() {
   const a = U.uT.value-8, w = 1-Math.exp(-a*.4), o = K.at(MENU.s, MENU.t+.16*Math.sin(a*.21)*w), d = Math.PI/180;
-  C.position.set(o.x, K.axisY(MENU.s)+MENU.y+.05*Math.sin(a*.33)*w, o.z);
-  C.rotation.set(MENU.pitch*d+.006*Math.sin(a*.27)*w, -(o.h+MENU.yaw*d+.014*Math.sin(a*.17)*w), 0, 'YXZ');
+  let up = 0, turn = 0, tilt = 0
+  // Diwali: a slow crane shot out of the gate, past the rider and up over the wall, and back again. It begins at the picture of the loading screen
+  if (night && !CALM && a > 4) {
+    const u = .5-.5*Math.cos((a-4)*Math.PI/26), f = sm(0, .75, u);
+    K.at(MENU.s+9.5*f, MENU.t-1.05*sm(0, .3, u)+1.4*sm(.55, 1, u), o);
+    up = K.axisY(MENU.s+9.5*f)-K.axisY(MENU.s)+6.2*sm(.3, 1, u);
+    turn = -4*u;
+    tilt = -1.5*u
+  }
+  C.position.set(o.x, K.axisY(MENU.s)+MENU.y+up+.05*Math.sin(a*.33)*w, o.z);
+  C.rotation.set((MENU.pitch+tilt)*d+.006*Math.sin(a*.27)*w, -(o.h+(MENU.yaw+turn)*d+.014*Math.sin(a*.17)*w), 0, 'YXZ');
   const f = C.aspect < 1.5 ? MENU.fov*1.5/C.aspect : MENU.fov;
   if (Math.abs(C.fov-f) > .01) {
     C.fov = f;
@@ -512,15 +622,19 @@ function place(dt) {
   st.rider.set(r.x, r.y, r.z);
   if (!o) return;
   drawPose(ride, D);
-  qa.setFromAxisAngle(AY, -D.h);
-  qb.setFromAxisAngle(AX, D.pitch);
+  const turn = r.flip || r.spin || r.wheel, whe = r.wheel*(.50+.035*Math.sin(U.uT.value*5.3));
+  qa.setFromAxisAngle(AY, -D.h-r.spin);
+  qb.setFromAxisAngle(AX, D.pitch+r.flip+whe);
   qa.multiply(qb);
   qb.setFromAxisAngle(AZ, -D.lean);
   if (!r.crash || !mods.crash) {
     o.quaternion.copy(qa).multiply(qb);
     o.position.set(D.x, D.y, D.z);
+    // wheelie and the rest of a turn after landing: about the wheel that stands on the ground
+    if (!r.air && turn) o.position.y += .62*Math.abs(Math.sin(r.flip+whe));
     if (r.air) {
-      const k = PIV;
+      // flips and spins turn about the middle of man and bike, not about the wheels
+      const k = PIV+(.98-PIV)*sm(0, .9, Math.max(Math.abs(r.flip), Math.abs(r.spin)));
       _a.set(0, k, 0).applyQuaternion(o.quaternion);
       o.position.y += k-_a.y;
       o.position.x -= _a.x*.9;
@@ -534,12 +648,15 @@ function place(dt) {
 let last = 0
 function sim(dt) {
   if (st.mode == 'play') {
-    if (Q.has('bot'))
+    if (Q.has('bot') && game != 'time') stuntPilot(ride, dt, {skill:+(Q.get('skill') ?? 2)});
+    else if (Q.has('bot'))
       pilot(ride, dt, {leap:Q.get('leap') !== '0',tricks:Q.has('tricks')});
     else input(dt);
     if (ride.done) ride.inp.jump = 0;
     if (ride.done && ride.r.s > K.FINISH+14) ride.inp.brake = 1;
+    if (over) Object.assign(ride.inp, {pedal:0,brake:1,jump:0,boost:0,wheel:0});
     ride.update(dt);
+    if (game != 'time') stunts.update(dt, course?.items);
     if (endT) {
       endT += dt;
       look.ty += dt*.16;
@@ -560,7 +677,7 @@ function sim(dt) {
   let ex = 1, tw = 0;
   for (const w of K.TOWERS)
     if (st.s > w.s0 && st.s < w.s1) tw = Math.min(sm(w.s0-1, w.s0+4, st.s), 1-sm(w.s1-6, w.s1, st.s));
-  ex = 1+.55*tw;
+  ex = 1+(night ? 0 : .55)*tw;
   expo += (ex-expo)*ez(3.2, dt);
   veil *= Math.exp(-5*dt);
   const dark = r.crash ? 1-sm(.95, 1.22, r.crashT) : 1;
@@ -569,6 +686,7 @@ function sim(dt) {
   if (st.mode == 'play') {
     ui.hud({t:ride.time,v:r.v,p:(st.s-K.START)/(K.FINISH-K.START)});
     ui.charge(ride.ch);
+    if (game != 'time') ui.score({score:stunts.score,sum:stunts.sum,mult:stunts.mult,names:stunts.names,wait:r.air || r.wheel > .7 ? 1 : stunts.wait/2.4,fuel:ride.fuel,clock:game == 'endless' ? stunts.clock : null,lap:stunts.laps+1});
     hints(dt)
   }
 }
@@ -578,7 +696,18 @@ function hints() {
   if (Q.has('bot') && !Q.has('hints')) return;
   const n = x => K.zone(x);
   let h = null
-  if (r.s < K.START+16 && r.v < 5) h = 'pedal';
+  if (r.s < K.START+16 && r.v < 5 && !stunts.laps) h = 'pedal';
+  else if (game != 'time') {
+    if (r.v > 6) ui.did('pedal');
+    if (r.boost > .8) ui.did('boost');
+    if (r.wheel > .9) ui.did('wheel');
+    // one thing at a time: the jump before a ramp, the next trick in the air or right before it, boost and wheelie on open wall
+    const q = course?.ramps.find(q => q.s+q.l > r.s && q.s < r.s+45), L = ['flip','spin','grab'].find(k => !ui.knows?.(k));
+    if (r.air) h = ride.tg > .5 || r.airT < .8 ? L : null;
+    else if (q) h = !ui.knows?.('ramp') ? 'ramp' : L;
+    else if (ride.fuel > .5 && !ui.knows?.('boost')) h = 'boost';
+    else if (stunts.sum && !ui.knows?.('wheel')) h = 'wheel'
+  }
   else {
     if (r.v > 6) ui.did('pedal');
     if (Math.abs(r.lean) > .12) {
@@ -648,7 +777,8 @@ function timer(f) {
   ts = 2
 }
 // the first step whose cost fits into the time of one picture
-const want = () => vs > 12 ? vs*.86 : 14   // ms a picture may take: a little less than one beat of the screen; a faster screen gets at least 70 pictures a second
+// Diwali: a richer picture may take longer, about 43 pictures a second instead of 60
+const want = () => night ? 23 : vs > 12 ? vs*.86 : 14   // ms a picture may take: a little less than one beat of the screen; a faster screen gets at least 70 pictures a second
 function pick(ms) {
   const c = ms/STEPS[lv][3];
   let i = STEPS.findIndex((a,k) => k >= first() && c*a[3] <= want());
@@ -729,7 +859,7 @@ function tune(dt) {
     F.wait -= dt;
     return
   }
-  const lim = Math.max(15.2, vs*1.22)/1000;
+  const lim = Math.max(night ? 27 : 15.2, vs*1.22)/1000, many = night ? .5 : .25;
   F.n++;
   F.t += dt;
   if (dt > lim) F.bad++;
@@ -738,7 +868,7 @@ function tune(dt) {
   const avg = F.t/F.n, b = F.bad/F.n;
   F.n = F.t = F.bad = 0;
   const now = performance.now(), cpu = jms > avg*620 || (gms > 0 && gms < avg*600)
-  if (b > .25 && cpu) {
+  if (b > many && cpu) {
     const q = QI.indexOf(st.q);
     if (q < 3) {
       det = q+1;
@@ -747,7 +877,7 @@ function tune(dt) {
       quality()
     }
   }
-  else if (b > .25 && lv < STEPS.length-1) {
+  else if (b > many && lv < STEPS.length-1) {
     if (now-F.up < 45000) top = lv+1;
     F.ok = 0;
     F.wait = .5;
@@ -775,20 +905,20 @@ function tune(dt) {
 // upwards only in the menu: a change of size costs one long picture
 }
 // ------------------------------------------------------------------ loading in stages
-const LIST = (Q.get('m') || 'terrain,wall,towers,forest,plants,rider,life,loose,crash').split(','),
+const LIST = (Q.get('m') || 'terrain,wall,towers,forest,plants,rider,life,loose,props,crash').split(','),
   WORDS = {
     terrain:'Raising the mountains',wall:'Laying bricks',towers:'Lighting the lanterns',
     forest:'Growing the forest',plants:'Planting grass between the stones',rider:'Pumping up the tyres',
     life:'Waking the birds',loose:'Picking persimmons',crash:'Checking the helmet',shader:'Letting the mist in'
   }
-const WT = {terrain:3,wall:4,towers:3,forest:4,plants:2,rider:3,life:1,loose:.5,crash:.5,shader:5}
+const WT = {terrain:3,wall:4,towers:3,forest:4,plants:2,rider:3,life:1,loose:.5,props:.5,crash:.5,shader:5}
 let lost = 0, got = 0, word = '';
 const tot = LIST.reduce((a,k) => a+(WT[k] || 1), WT.shader), prog = (w,k) => {
   got += w;
   word = WORDS[k] || word;
   ui.load(Math.min(.99, got/tot), WORDS[k])
 }
-export const G = {T,S,C,P,R,U,K,mods,st,ride,r,step,play,pause,resume,menu,cam,look,key,pilot,quality,ui,get tune() {return{lv,det,gms,jms,vs,top}},snap() {snap = 1}};
+export const G = {T,S,C,P,R,U,K,mods,st,ride,r,step,play,stunts,layout,get game() {return game},get course() {return course},pause,resume,menu,cam,look,key,pilot,quality,ui,get tune() {return{lv,det,gms,jms,vs,top}},snap() {snap = 1}};
 window.G = G
 const mark = n => console.log('mark', n, Math.round(performance.now())+'ms');
 // the menu opens with small copies of the pictures; the full ones come afterwards, one by one (tex.js). Low graphics: half size is all a small picture can show, and it spares the card 300 MB
@@ -919,7 +1049,8 @@ async function boot() {
   if (has('terrain') && has('wall') && !Q.has('wallpre')) import('./wall.js').then(m => m.early());
   const rd = has('rider') && one('rider');
   if (has('terrain')) await one('terrain');
-  await Promise.all([rd,...LIST.filter(k => k != 'terrain' && k != 'crash' && k != 'rider').map(one)]);
+  await Promise.all([rd,...LIST.filter(k => k != 'terrain' && k != 'crash' && k != 'rider' && k != 'props').map(one)]);
+  if (LIST.includes('props')) await one('props');
   if (night && mods.wall && mods.towers) mods.towers.mountLights(mods.wall.lamps)
   if (LIST.includes('crash')) await one('crash')
   mark('parts');
@@ -976,6 +1107,7 @@ async function boot() {
   release();
   if (lost) return;
   mark('menu');
+  mods.props?.show(null);
   ui.load(1);
   mode('menu');
   performance.mark("game-ready")
@@ -983,13 +1115,16 @@ async function boot() {
   if (!Q.has('man')) requestAnimationFrame(loop);
   Promise.resolve(ui.ready()).then(() => {
     if (Q.has('bot') && !Q.has('man')) {
-      play();
+      play(Q.get('game') || 'time');
       ui.show('play')
     }
   })
+  // the flights over all ramps, one at a time between pictures, so that a new course is there at once
+  const w = () => {if (warm()) setTimeout(w, 45)};
+  setTimeout(w, 600);
   import('./sound.js').then(async m => {
     const score = night ? await import('./festival.js').catch(()=>null) : null
-    const s = m.makeSound(K, {festival:score?.festival,clockTime:()=>U.uT.value});
+    const s = m.makeSound(K, {ride,festival:score && ((x,mix,clock) => score.festival(x,mix,clock,mods.towers?.show)),clockTime:()=>U.uT.value});
     await s.load?.();
     snd = s;
     if (ride.run) s.start?.(); else s.prepare?.();

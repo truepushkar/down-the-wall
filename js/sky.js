@@ -1,7 +1,9 @@
 // Atmosphere, morning clouds and the sun above the wall
 import * as T from 'three'
-import {U,V3} from './core.js'
+import {U,V3,NIGHT} from './core.js'
 const val = v => ({value:v})
+// the sky itself is made in daylight, env() in core.js turns it into night
+const SA = NIGHT ? 'sunRaw' : 'sunAt'
 const G = {tN3:U.tN3,tW:val(null),uCl:val(new T.Vector4(2.6,4.3,.47,.8))}   // cloud base km, top km, coverage, density
 const CLOUD = `
 uniform sampler2D tW;uniform vec4 uCl;
@@ -16,7 +18,7 @@ float cshadow(vec2 k){float o=0.;for(int i=0;i<3;i++){float H=uCl.x+.18+.42*floa
 `
 const LAND = `
 // what lies under the horizon beyond the last modelled mountains: hazy wooded land
-vec3 surf(vec2 m,vec3 d,float dist){float n=n2(m*.00035)*.6+n2(m*.0014)*.4;vec3 a=mix(vec3(.050,.066,.026),vec3(.105,.075,.030),n);return a*(sunAt(300.)*uSunD.y*1.3+msAt(.3,uSunD.y)*uE*PI);}
+vec3 surf(vec2 m,vec3 d,float dist){float n=n2(m*.00035)*.6+n2(m*.0014)*.4;vec3 a=mix(vec3(.050,.066,.026),vec3(.105,.075,.030),n);return a*(${SA}(300.)*uSunD.y*1.3+msAt(.3,uSunD.y)*uE*PI);}
 `
 export const SKY = CLOUD+LAND
 
@@ -46,9 +48,10 @@ export function makeSky(P,dep,fmat,n) {
   const uni = {...G,uCW:val(80),tL:n(),tTT:n(),tSDc:n()}
   const e = fmat(SKY+`void main(){float a=(vU.x-.5)*6.2831853,b=(vU.y-.5)*PI;vec3 d=vec3(cos(b)*cos(a),sin(b),cos(b)*sin(a));float h=max(uAlt,2.)*.001;vec3 q=hits(h,d),L=vec3(0.),Tr=vec3(1.);if(q.z>0.)atmos(h,d,q.y,q.x>0.?q.x:q.z,18,.5,L,Tr);
  if(q.x>0.){vec2 m=uCamW.xz+d.xz*q.x*1000.;L+=Tr*surf(m,d,q.x*1000.);}
- else{float H=uCl.x+.4,tc=-(RG+h)*d.y+sqrt((RG+h)*(RG+h)*d.y*d.y+(H-h)*(2.*RG+h+H));vec2 k=uCamW.xz*.001+d.xz*tc;float c=smoothstep(.18,.75,cover(k,1.5))*smoothstep(90.,30.,tc);float mu=dot(d,uSunD);L=mix(L,sunAt(3000.)*(.28+.9*pow(sat(mu),6.))+msAt(3.,uSunD.y)*uE*PI*.8,c*.7);L+=sunAt(h*1000.)*PI*.0*mu;}
+ else{float H=uCl.x+.4,tc=-(RG+h)*d.y+sqrt((RG+h)*(RG+h)*d.y*d.y+(H-h)*(2.*RG+h+H));vec2 k=uCamW.xz*.001+d.xz*tc;float c=smoothstep(.18,.75,cover(k,1.5))*smoothstep(90.,30.,tc);float mu=dot(d,uSunD);L=mix(L,${SA}(3000.)*(.28+.9*pow(sat(mu),6.))+msAt(3.,uSunD.y)*uE*PI*.8,c*.7);L+=${SA}(h*1000.)*PI*.0*mu;}
  o0=vec4(L,1.);}`, uni)
-  const m = fmat(dep+SKY+`uniform float uCW;   // how finely the clouds are walked through
+  // at night only the distance is asked for: night.js draws the stars
+  const m = NIGHT ? fmat('void main(){o0=vec4(0.);o1=vec4(1.);o2=vec4(3000.,1.,-1.,1.);}', {...P.D,...G,uCW:uni.uCW}, 3) : fmat(dep+SKY+`uniform float uCW;   // how finely the clouds are walked through
 float hg(float m,float g){return .0795775*(1.-g*g)/pow(1.+g*g-2.*g*m,1.5);}
 void main(){{ivec2 b=ivec2(gl_FragCoord.xy)*2-2,mx=textureSize(tV,0)-1;bool sk=false;for(int y=0;y<6&&!sk;y++)for(int x=0;x<6;x++)if(texelFetch(tV,clamp(b+ivec2(x,y),ivec2(0),mx),0).b<=0.){sk=true;break;}if(!sk){o0=vec4(0.);o1=vec4(1.);o2=vec4(3000.,1.,-1.,1.);return;}}vec3 d=ray(vU);float h=max(uAlt,1.)*.001;vec3 q=hits(h,d),L=vec3(0.),Tr=vec3(1.);float t=q.x>0.?q.x:q.z,j=ign(gl_FragCoord.xy);float ct=1.,cd=-1.;vec3 CL=vec3(0.);vec2 ck=uCamW.xz*.001;
  // ---- clouds: shell between uCl.x and uCl.y
@@ -60,7 +63,7 @@ void main(){{ivec2 b=ivec2(gl_FragCoord.xy)*2-2,mx=textureSize(tV,0)-1;bool sk=f
  if(ta>=0.&&tb>ta&&ta<520.){float mu=dot(d,uSunD);float x=ta,wsum=0.;cd=0.;float base=max((tb-ta)/uCW,.022);x+=base*j;vec3 sc=vec3(0.);vec3 amT=msAt(uCl.y,uSunD.y)*uE*PI*1.15+vec3(.07,.12,.21)*uE*.30;
   for(int i=0;i<96;i++){if(x>tb||ct<.02)break;float dt=max(base,x*.88/uCW);vec3 p=vec3(ck.x,0.,ck.y)+vec3(d.x*x,0.,d.z*x);float hh=htAt(h,d,x);p.y=hh;bool near=x<60.;float de=cden(p,hh,near);
    if(de>.004){float od=0.;float ls=.07;vec3 lp=p;float lh=hh;for(int k=0;k<5;k++){lp+=uSunD*ls;lh+=uSunD.y*ls;od+=cden(lp,lh,k<2&&near)*ls;ls*=1.75;}
-    float sg=de*24.;od*=24.;float y=(hh-uCl.x)/(uCl.y-uCl.x);vec3 su=sunAt(hh*1000.)*PI;float lum=0.,a=1.,b2=1.,c2=1.;for(int o=0;o<3;o++){lum+=b2*exp(-od*a)*mix(hg(mu,.72*c2),hg(mu,-.18*c2),.45)*1.9;a*=.28;b2*=.52;c2*=.5;}
+    float sg=de*24.;od*=24.;float y=(hh-uCl.x)/(uCl.y-uCl.x);vec3 su=${SA}(hh*1000.)*PI;float lum=0.,a=1.,b2=1.,c2=1.;for(int o=0;o<3;o++){lum+=b2*exp(-od*a)*mix(hg(mu,.72*c2),hg(mu,-.18*c2),.45)*1.9;a*=.28;b2*=.52;c2*=.5;}
     vec3 S=su*lum*(1.-.55*exp(-sg*.12))+amT*mix(.32,1.,y)*.30;float e=exp(-sg*dt);CL+=ct*S*(1.-e);wsum+=ct*(1.-e);cd+=x*ct*(1.-e);ct*=e;}
    x+=dt;}
   cd=wsum>.001?cd/wsum:-1.;ct=mix(1.,ct,smoothstep(520.,300.,ta));CL*=smoothstep(520.,300.,ta);}
@@ -68,7 +71,7 @@ void main(){{ivec2 b=ivec2(gl_FragCoord.xy)*2-2,mx=textureSize(tV,0)-1;bool sk=f
  float ci=0.,tc=-1.;{float H=9.6,b=(RG+h)*d.y,c=(h-H)*(2.*RG+h+H),D=b*b-c;if(D>0.){tc=h>H?(d.y<0.?c/(-b+sqrt(D)):-1.):-b+sqrt(D);if(tc>.0){vec2 k=ck+d.xz*tc;vec2 kk=k+4.*(textureLod(tW,k/95.,0.).gb-.5);float w1=textureLod(tW,kk/170.0,0.).a,w2=textureLod(tW,kk/45.900000000000006+.21,0.).a,mg=smoothstep(.36,.60,textureLod(tW,k/900.+.3,2.).g),w=w1*.62+w2*.38;ci=smoothstep(0.4,0.66,w)*mg*(.55+.9*w2)*.42*smoothstep(900.,250.,tc)*sat(tc*.4);}}}
  float t0=cd>0.?min(cd,t):t;
  if(q.z>0.){vec3 L1,T1,L2=vec3(0.),T2=vec3(1.);atmos(h,d,q.y,max(t0,q.y+.001),cd>0.?14:26,j,L1,T1);if(cd>0.&&t>t0)atmos(h,d,t0,t,12,j,L2,T2);L=L1+T1*(CL+ct*L2);Tr=T1*ct*T2;L=L1+T1*ct*L2+T1*CL;}
- if(ci>0.){float mu=dot(d,uSunD);vec3 c=sunAt(9600.)*(hg(mu,.6)*2.2+.16)+vec3(.07,.12,.2)*uE*.2;bool fr=cd<0.||(h>9.6);L=L*(1.-ci)+c*ci*(fr?1.:ct);Tr*=1.-ci;}
+ if(ci>0.){float mu=dot(d,uSunD);vec3 c=${SA}(9600.)*(hg(mu,.6)*2.2+.16)+vec3(.07,.12,.2)*uE*.2;bool fr=cd<0.||(h>9.6);L=L*(1.-ci)+c*ci*(fr?1.:ct);Tr*=1.-ci;}
  o0=vec4(L,1.);o1=vec4(Tr,1.);o2=vec4(cd>0.?mix(cd,q.x>0.?q.x:cd+400.,ct*ct):(q.x>0.?q.x:3000.),ct*(1.-ci),cd,1.);}`, {...P.D,...G,uCW:uni.uCW}, 3)
   return{
     G,uni,

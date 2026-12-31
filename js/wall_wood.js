@@ -106,7 +106,7 @@ const onWall = (x,z,y) => {
   const h = hw(q.s, Math.sign(q.t) || 1);
   return Math.abs(q.t) < h+.4 ? K.axisY(q.s)-.01 : K.axisY(q.s)-6
 }
-function ramp(R) {
+export function ramp(R) {
   const c = Math.cos(R.h), q = Math.sin(R.h), F = [q,0,-c], Rt = [c,0,q],
     Yp = u => R.y0+R.g*R.l*u+R.rise*Math.pow(Math.max(0, u), R.curve),
     dY = u => (R.g*R.l+R.rise*R.curve*Math.pow(Math.max(1e-4, u), R.curve-1))/R.l,

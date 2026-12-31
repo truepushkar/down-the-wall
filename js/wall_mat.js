@@ -1,7 +1,18 @@
 // What the wall is made of. One atlas of scanned brick, paver and granite faces serves the single bricks near the camera and, laid out by the same numbers in the shader,
 // the faces farther away: both show the very same bricks, so nothing jumps when one replaces the other. Colours are real albedos: brick about .20, granite .28, lime .33.
-import {mat} from './core.js'
+import {mat as plain,NIGHT} from './core.js'
 import {image,GLSL as TEX} from './tex.js'
+// The Rajasthan fort: the same masonry cut from red and honey-coloured sandstone, with little moss and lime
+const SAND = [
+  ['vec3(.202,.186,.155)','vec3(.350,.182,.098)'],['vec3(.199,.184,.153)','vec3(.346,.180,.097)'],
+  ['vec3(.214,.199,.169)','vec3(.345,.215,.130)'],['vec3(.210,.196,.167)','vec3(.340,.212,.128)'],
+  ['vec3(.290,.264,.218)','vec3(.460,.290,.165)'],
+  ['vec3(.305,.288,.248)','vec3(.400,.265,.165)'],['vec3(.205,.184,.148)','vec3(.265,.160,.095)'],
+  ['vec3(.33,.31,.265)','vec3(.42,.28,.17)'],['vec3(.42,.40,.35)','vec3(.44,.30,.19)'],
+  ['mo=ms*smoothstep','mo=.12*ms*smoothstep'],['vec3(.92,1.,1.11)','vec3(.96,.93,.90)'],['vec3(1.07,1.,.89)','vec3(1.07,1.06,1.02)']
+]
+const sand = s => SAND.reduce((a,[x,y]) => a.replaceAll(x, y), s || '')
+const mat = NIGHT ? o => plain({...o,frag:sand(o.frag),decl:sand(o.decl),vdecl:sand(o.vdecl)}) : plain
 const val = v => ({value:v})
 export const CH = .105, BL = .39
 // hs() is the same whole-number noise as in wall_gen.js

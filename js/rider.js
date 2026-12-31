@@ -3,7 +3,7 @@
 // Everything is solved in the space of `root` (origin on the ground between the tyres, -z forward). Hands and feet follow the handles of the bike, two-bone IK does the arms and legs,
 // all inputs run through critically damped springs with exact time steps, so the motion does not depend on the frame rate.
 import * as T from 'three'
-import {mat,Pipe} from './core.js'
+import {mat,Pipe,NIGHT} from './core.js'
 import {image} from './tex.js'
 import {ask} from './pak.js'
 const {PI,sin,cos,abs,min,max,exp,sqrt,atan2,acos,hypot,round,floor} = Math, RAD = PI/180, cl = (x,a,b) => x < a ? a : x > b ? b : x,
@@ -112,9 +112,10 @@ if(cl>0.){t.xy=mix(t.xy,texture(tRf,vU).xy*2.-1.004,clamp(vK.z,0.,1.));t.z=sqrt(
  float e=pow(1.-nv,3.);alb*=1.+cl*e*mix(.50,.16,dn);tr=alb*cl*(ny*.16+.03);}
 N=tnorm(N,vP,vU,normalize(t));ao=m.r*(1.-.75*vK.y);cc=smoothstep(.25,.45,m.b)*(1.-smoothstep(.55,.75,m.b));met=smoothstep(.70,.92,m.b);if(!gl_FrontFacing){ao*=.5;tr*=.3;alb=vec3(.060,.056,.052);ro=.9;cc=0.;met=0.;}`
 export async function build({K,P,Q,R}={}) {
-  const g = await glb('assets/rider/rider.glb'),
+  // Diwali: painted clothes of his own, a turban and garlands (safa.js)
+  const SA = NIGHT ? await import('./safa.js') : null, g = await glb('assets/rider/rider.glb'),
     [tc,tn,tm,tf] = await Promise.all([
-      image('assets/rider/rider_c.webp', true),image('assets/rider/rider_n.webp', false),
+      image(NIGHT ? 'assets/rider/rider_c_diwali.webp' : 'assets/rider/rider_c.webp', true),image('assets/rider/rider_n.webp', false),
       image('assets/rider/rider_m.webp', false),image('assets/rider/rider_f.webp', false)
     ])
   let bk;
@@ -122,6 +123,7 @@ export async function build({K,P,Q,R}={}) {
     console.warn('bike', e.message);
     bk = tubeBike()
   }
+  SA?.bones(g.j.extras);
   const E = g.j.extras, BN = E.bones, NB = BN.length, ix = Object.fromEntries(BN.map((b,i) => [b,i])),
     PR = g.j.meshes[0].primitives[0], at = PR.attributes, root = new T.Group;
   root.name = 'rider';
@@ -148,10 +150,13 @@ export async function build({K,P,Q,R}={}) {
   A('aN2', g.raw(at._NTALL), 4, true);
   A('aK', g.raw(at._MASK), 4, true);
   G.setIndex(new T.BufferAttribute(g.raw(PR.indices),1));
+  SA?.dress(G, ix);
   G.boundingSphere = new T.Sphere(V(0, 1.1, 0),1.6)
   const fx = new Float32Array(NB),
     U = {uFx:{value:fx},uFl:{value:new T.Vector4},uFt:{value:0},tRc:{value:tc},tRn:{value:tn},tRm:{value:tm},tRf:{value:tf}},
-    mesh = new T.SkinnedMesh(G,mat({vdecl:VD(NB),vert:VS,decl:FD,frag:FR,uni:U,side:T.DoubleSide}));
+    mesh = new T.SkinnedMesh(G,mat({
+      vdecl:VD(NB)+(SA ? SA.VDECL : ''),vert:VS+(SA ? SA.VBODY : ''),decl:FD+(SA ? SA.FDECL : ''),frag:FR+(SA ? SA.FRAG : ''),uni:U,side:T.DoubleSide
+    }));
   mesh.name = 'riderBody';
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
@@ -184,7 +189,7 @@ export async function build({K,P,Q,R}={}) {
   const HEM = BN.filter(b => b.startsWith('hem')), LR = a => SD.flatMap(s => a.map(b => b+s)),
     PART = [
       ['hips',...HEM],['chest','spine1','spine2','clavicleL','clavicleR','pack','strapL','strapR','strapP'],
-      ['head','neck'],
+      ['head','neck',...(SA ? SA.TAILS : [])],
       ...SD.flatMap(s => [['upperArm'+s,'upperArmTwist'+s],['foreArm'+s,'foreArmTwist'+s],['thigh'+s,'thighTwist'+s],['shin'+s]]),
       LR(['hand','index1','index2','fing1','fing2','thumb']),['footL'],['footR']
     ],
@@ -359,7 +364,8 @@ export async function build({K,P,Q,R}={}) {
       }
   }
   // root space: no jitter far from the origin
-  const push = () => {
+  const loose = SA?.tail(ix, O, F, bO, bQ), push = () => {
+    loose?.(root);
     for (let i = 0;i < NB;i++) {
       const m = bones[i].matrix.compose(O[i], F[i], ONE);
       bones[i].matrixWorldNeedsUpdate = true;
@@ -591,7 +597,7 @@ export async function build({K,P,Q,R}={}) {
     'lean','crouch','pop','air','ped','brk','rough','pit','v','look','lift','str','whip','nohand','superman',
     'flip','steer','drop','body','land','side','fwd','hz','tremL','tremR','pkP','pkR','hem','lp','lq','lc','puf'
   ]) Z0[n] = new Sp;
-  for (const n of['fxA','fxB','tL1','tL2','tR1','tR2','tP1','tP2']) Z0[n] = new Sp
+  for (const n of['table','cancan','fxA','fxB','tL1','tL2','tR1','tR2','tP1','tP2']) Z0[n] = new Sp
   const br = {sf:.25,sr:.25,wf:0,wr:0,crank:PI,steer:0,brake:0},
     st = {ph:0,t:0,cr:PI,pc:undefined,cv:0,lt:9,wd:1,vy:0,init:0,fatigue:.2,yf:0,dy:0,dp:0}, qBk = Qn(), oBk = V(),
     mBk = M4(), PIV = V(0, .96, -.28)
@@ -638,8 +644,8 @@ export async function build({K,P,Q,R}={}) {
       const l = r.lean || 0;
       if (abs(l) > .03) st.wd = l > 0 ? 1 : -1
     }
-    for (const n of['whip','nohand','superman','flip']) {
-      const g = id == n ? tk : 0;
+    for (const n of['whip','nohand','superman','table','cancan','flip']) {
+      const g = n == 'flip' && r.tuck ? r.tuck*(1-tk*.6) : id == n ? tk : 0;
       z[n].to(g, g < z[n].x-.02 ? (n == 'superman' ? 11 : 14) : n == 'superman' ? 8.5 : n == 'nohand' ? 9.5 : 12, dt)
     }
     // the bike hammers over the stones, the man does not: his hips follow a slow copy (lp) of the height of the frame, arms and legs take the rest. dy, dp = how far the drawn bike is off the smooth line of the ride
@@ -687,7 +693,7 @@ export async function build({K,P,Q,R}={}) {
     const z = Z0, t = st.t, ln = z.lean.x, al = abs(ln), cr = z.crouch.x, pop = z.pop.x, air = cl(z.air.x, 0, 1),
       ped = ss(.25, .8, z.ped.x)*(1-air), bk_ = z.brk.x, ro = z.rough.x, pit = -z.pit.x,
       wh = cl(z.whip.x, 0, 1.05)*(.965+.05*sin(t*2.6)+.02*sin(t*4.3)), nh = cl(z.nohand.x, 0, 1.05),
-      su = cl(z.superman.x, 0, 1.05), fl = cl(z.flip.x, 0, 1.05), str = z.str.x, v = z.v.x, fast = ss(10, 22, v)*(1-ped)*(1-air),
+      su = cl(z.superman.x, 0, 1.05), fl = cl(z.flip.x, 0, 1.05), tb = cl(z.table.x, 0, 1.05), cc = cl(z.cancan.x, 0, 1.05), str = z.str.x, v = z.v.x, fast = ss(10, 22, v)*(1-ped)*(1-air),
       stp = ss(.20, .46, pit)*(1-air)*(1-ped), bb = bk_*(1-ped)*(1-air)
     // ---- bike inside root
     const ck = st.cr, sw = ped*cos(ck), rock = -ped*mix(.170, .070, ss(3, 12, v))*cos(ck);
@@ -699,13 +705,15 @@ export async function build({K,P,Q,R}={}) {
     br.steer = z.steer.x*(1-wh)+wh*st.wd*.50;
     br.brake = bk_;
     bk.pose(br, dt)
-    const wy = wh*st.wd*.68, wr = wh*st.wd*.30;
+    const wy = wh*st.wd*.68+tb*st.wd*.42, wr = wh*st.wd*.30+tb*st.wd*1.02;
     eul(qBk, -6*su+3*air*(1-str)*0, wr/RAD+rock/RAD, wy/RAD);
-    oBk.copy(PIV).applyQuaternion(qBk).negate().add(PIV).multiplyScalar(wh);
-    if (!wh) oBk.set(0, 0, 0);
+    oBk.copy(PIV).applyQuaternion(qBk).negate().add(PIV).multiplyScalar(Math.max(wh, tb));
+    if (!wh && !tb) oBk.set(0, 0, 0);
     oBk.y += z.lift.x*(1+.25*fl)+.02*su;
     oBk.x -= wh*st.wd*.03;
     oBk.y -= .05*wh;
+    oBk.x -= tb*st.wd*.12;
+    oBk.y += tb*.10;
     mBk.compose(oBk, qBk, ONE);
     bk.root.matrix.copy(mBk);
     bk.root.matrixWorldNeedsUpdate = true
@@ -730,6 +738,15 @@ export async function build({K,P,Q,R}={}) {
       v3.set(0, .1165, .112).applyQuaternion(q2);
       o.fq.copy(q2).multiply(rx(qb, -PI/2));
       o.foot.copy(v1).add(v3)
+      // can-can: one leg over the frame to the other side
+      if (cc > .001 && m == (st.wd > 0 ? 1 : -1)) {
+        const k = ss(0, 1, cc);
+        v3.set(-m*.50, .98+.03*sin(t*2.6)+oBk.y, -.06);
+        o.foot.lerp(v3, k);
+        o.foot.y += sin(PI*cl(k, 0, 1))*.30;
+        eul(q2, -18, -m*30, 0).multiply(rx(qb, -PI/2));
+        o.fq.slerp(q2, k)
+      }
       if (su > .001) {
         const k = ss(0, 1, su);
         v3.set(m*.15, 1.20+.03*sin(t*2.3+i*2)+oBk.y, 1.50);
@@ -787,6 +804,17 @@ export async function build({K,P,Q,R}={}) {
         sp[i][2] -= wh*st.wd*7;
         sp[i][1] -= wh*st.wd*3
       }
+    }
+    if (tb > .001) {
+      hip.x += tb*st.wd*.10;
+      hip.y += .07*tb;
+      pel[2] += tb*st.wd*20;
+      for (let i = 0;i < 3;i++) sp[i][2] -= tb*st.wd*8
+    }
+    if (cc > .001) {
+      hip.y += .10*cc;
+      pel[1] += cc*st.wd*16;
+      pel[2] -= cc*st.wd*8
     }
     if (nh > .001) {
       const k = ss(0, 1, nh);
@@ -879,6 +907,11 @@ export async function build({K,P,Q,R}={}) {
       const k = (s == 'L' ? c : -c);
       o.kp.set(m*(.33+.85*ins*(1-ped)+.16*cr+.10*sq*4+.10*ped+.10*z.air.x-.10*fs)+tr*.10*sin(t*(m > 0 ? 9.1 : 10.4)+2*m), .18, -1);
       if (wh > .001) o.kp.x += wh*(st.wd*.42+m*.42);
+      if (tb > .001) o.kp.x += tb*(st.wd*.35+m*.35);
+      if (cc > .001 && m == (st.wd > 0 ? 1 : -1)) {
+        v3.set(-m*.25, .85, -.75);
+        o.kp.lerp(v3, ss(.1, .9, cc))
+      }
       if (nh > .001) o.kp.x -= m*nh*.16;
       if (su > .001) {
         v3.set(m*.35, -.9, -.35);

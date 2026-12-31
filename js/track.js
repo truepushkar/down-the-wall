@@ -240,7 +240,7 @@ export const wheelY = s => {
 }
 export const deckY = s => FINE[clamp(Math.floor(s/DF+.5), 0, M-1)]
 // ---- extra planks: timber ramps on top of the walkway. Local frame: starts at (s,t), runs l metres along heading h, width w, height profile up(u) above `y`
-const mk = (s,t,l,w,rise,o={}) => {
+export const mk = (s,t,l,w,rise,o={}) => {
   const p = at(s, t);
   return{x:p.x,z:p.z,h:p.h+(o.dh || 0),l,w,y0:axisY(s)-.02,rise,g:o.g ?? slope(s),curve:o.curve || 1.7,id:o.id || '',s,t}
 }
