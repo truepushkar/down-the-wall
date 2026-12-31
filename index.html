@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en" data-s="load">
+<head>
+<meta charset="utf-8">
+<title>Down the Wall | Made by Pushkar</title>
+<meta name="author" content="Pushkar">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Ride a mountain bike down the Great Wall of China at sunrise. Runs in your browser.">
+<meta name="theme-color" content="#141b2b">
+<!-- A shared link shows its picture only with a full https address: put the real one into og:url, og:image and twitter:image when the address is known (share.jpg is 1200x630) -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="./">
+<meta property="og:title" content="Down the Wall | Made by Pushkar">
+<meta property="og:description" content="Ride a mountain bike down the Great Wall of China at sunrise. Runs in your browser.">
+<meta property="og:image" content="assets/ui/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Down the Wall | Made by Pushkar">
+<meta name="twitter:description" content="Ride a mountain bike down the Great Wall of China at sunrise.">
+<meta name="twitter:image" content="assets/ui/share.jpg">
+<link rel="icon" type="image/svg+xml" href="assets/ui/icon.svg">
+<link rel="preload" href="assets/ui/hanken.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* First paint. Everything the loading picture needs lives here; the rest of the interface is css/ui.css */
+@font-face{font-family:Hanken;src:url(assets/ui/hanken.woff2) format('woff2');font-weight:300 700;font-display:block}
+:root{--m:clamp(24px,6vw,16rem);--b:clamp(26px,7.4vh,14rem);--ink:17,14,18;--sun:#ffd9a3;--ease:cubic-bezier(.25,.6,.25,1);
+ --edge:0 .06rem .14rem rgba(var(--ink),.55),0 0 .6rem rgba(var(--ink),.34)}      /* every letter carries its own thin dark edge, so no shades hang in the sky */
+html{font-size:clamp(15px,min(1.48vh,.95vw),48px);background:#0c111d;color:#fff;-webkit-text-size-adjust:100%}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;font:400 1rem/1.4 Hanken,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;outline:0}
+#bg,#bg img,.sc,#cut{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#bg{background:radial-gradient(90% 46% at 30% 63%,rgba(255,180,108,.62),rgba(206,126,98,.30) 45%,transparent 75%),linear-gradient(#131b2e,#27324b 30%,#5a5166 48%,#8d6a62 60%,#4a3d42 68%,#1d2029 82%,#0f131d);transition:opacity .9s var(--ease),visibility 0s .9s;opacity:0;visibility:hidden}
+#bg img{object-fit:cover;opacity:0;transition:opacity .8s;filter:brightness(.56) saturate(.9)}#bg img.in{opacity:1}
+[data-s=load] #bg,.bad #bg{opacity:1;visibility:visible;transition-delay:0s}
+/* the picture between two places of the game: goes dark, the game changes behind it, comes back */
+#cut{z-index:9;background:#0c0e14;opacity:0;visibility:hidden;transition:opacity .45s cubic-bezier(.3,0,.3,1),visibility 0s .45s}
+[data-cut] #cut{opacity:1;visibility:visible;transition:opacity .19s linear}
+/* shade for the words: it multiplies the picture like less light would, so colours stay clean and no grey veil appears */
+.sc{opacity:0;visibility:hidden;mix-blend-mode:multiply;transition:opacity .4s var(--ease),visibility 0s .4s}
+.sc.v{background:radial-gradient(78% 96% at 0 100%,rgb(96,87,92),rgb(136,128,133) 34%,rgb(212,208,211) 68%,#fff),linear-gradient(to top,rgb(150,144,150),rgb(222,218,222) 16%,#fff 34%);background-blend-mode:multiply}
+.sc.f{background:linear-gradient(to right,rgb(150,143,150),rgb(180,175,181) 34%,#fff 78%)}
+html:not([data-s=play]) .sc.v,[data-s=load] .sc.f,.bad .sc.f{opacity:1;visibility:visible;transition-delay:0s}
+#ui{position:absolute;inset:0}
+/* the line of the wall: .rv slides right, .ri slides back, so the drawing appears without repainting */
+#ln{position:absolute;left:6vw;width:88vw;top:max(7.2vw,calc(37vh - 9.5vw));height:0;opacity:0;visibility:hidden;transition:opacity .45s var(--ease),visibility 0s .45s;animation:in .9s .1s both}
+[data-s=load] #ln{opacity:1;visibility:visible;transition-delay:0s}.bad #ln{opacity:0!important;visibility:hidden}
+#ln svg{display:block;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:max(1.25px,.09rem);stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+#ln path{vector-effect:non-scaling-stroke}
+.gh,.rv{position:absolute;left:-2%;width:104%;top:-7.04vw;height:24.64vw}
+.gh{opacity:.36}.rv{overflow:hidden;transform:translateX(-100%);will-change:transform}.ri{width:100%;height:100%;transform:translateX(100%);will-change:transform}
+#bk{position:absolute;left:0;top:0;width:0;height:0;transform:translate(0,-.39vw);will-change:transform}
+#bk>div{position:absolute;left:-1.55vw;top:-2.36vw;width:3.15vw;height:2.46vw}
+#bk .fr{inset:0;position:absolute}
+#bk .w{position:absolute;width:.985vw;height:.985vw;top:1.378vw}#bk .w1{left:.197vw}#bk .w2{left:1.92vw}
+#ln #bk svg{stroke-width:1.7}#ln #bk path{vector-effect:none}
+@keyframes in{from{opacity:0}}
+/* title and the slot under it: loading words first, then the menu, in the same place. What leaves goes at once, what comes waits for it */
+#home{position:absolute;left:var(--m);bottom:var(--b);transition:opacity .13s linear,visibility 0s .13s;opacity:0;visibility:hidden}
+[data-s=load] #home,[data-s=menu]:not([data-p]) #home,.bad #home{opacity:1;visibility:visible;transition:opacity .32s .15s var(--ease)}
+/* one wide line, spaced by hand like a film title: it leaves the lake and the sun free */
+h1{margin:0 0 0 -.028em;font-weight:500;font-size:min(5rem,calc((100vw - 48px)/9.9));line-height:1;letter-spacing:.15em;word-spacing:-.06em;white-space:nowrap;text-shadow:0 .02em .05em rgba(var(--ink),.35),0 0 .5em rgba(var(--ink),.34)}
+h1 i{font-style:normal;letter-spacing:.11em}h1 b{font-weight:inherit;letter-spacing:.085em}
+.byline{position:absolute;margin:.18rem 0 0 .2rem;font-size:1rem;line-height:1.3;letter-spacing:.08em;text-shadow:var(--edge)}
+.sl{position:relative;height:9.2rem;margin-top:1.9rem}
+#ld{position:absolute;left:.2rem;top:.1rem;font-size:1.25rem;line-height:1.5;white-space:nowrap;transition:opacity .15s;opacity:0;text-shadow:var(--edge)}#ld>div{display:flex}
+[data-s=load] #ld{opacity:1}.bad #ld{opacity:0!important}
+#pc{height:1.5em;overflow:hidden;width:2.7em;font-weight:500}#pc i{display:block;font-style:normal;will-change:transform}#pc b{display:block;font-weight:inherit;height:1.5em}
+#wd{position:relative;margin-left:.5em}#wd span{position:absolute;left:0;top:0;opacity:0;transition:opacity .2s;color:rgba(255,255,255,.92)}#wd .on{opacity:1;transition:opacity .4s .2s}
+#lt{font-size:1.1rem;margin-top:.35rem;color:rgba(255,255,255,.8);opacity:0;transition:opacity .8s}#lt.on{opacity:1}
+#nt{position:absolute;left:.2rem;top:0;width:min(33rem,calc(100vw - 52px));opacity:0;visibility:hidden}.bad #nt{position:static;margin-left:.2rem;opacity:1;visibility:visible;transition:opacity .5s}
+@media (max-width:700px){.bad #nt{margin-left:0}}.bad .sl{height:auto}.bad #ld,.bad #mn{display:none}
+#nt p{text-wrap:balance;margin:0 0 1.3rem;font-size:1.2rem;line-height:1.5;color:rgba(255,255,255,.9)}#nt p:first-child{font-size:1.6rem;font-weight:500;margin-bottom:.35rem;color:#fff}
+#nt button{font:500 1.25rem/1.4 Hanken,sans-serif;color:#fff;background:none;border:0;padding:.3rem 0;margin-right:2.4rem;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.35em;text-decoration-color:rgba(255,255,255,.5)}#nt button:hover,#nt button:focus-visible{text-decoration-color:#fff;outline:0}
+@media (max-width:640px){#nt p{font-size:1.1rem}}
+@media (max-height:480px){.sl{margin-top:.8rem;height:7.4rem}#nt p{margin-bottom:.7rem;font-size:1.1rem}#nt p:first-child{margin-bottom:.15rem;font-size:1.45rem}#ln{top:max(5.6vw,calc(34vh - 9.5vw))}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bg"><img alt="" src="assets/ui/menu.webp" fetchpriority="high" decoding="async" onload="this.className='in'" onerror="this.remove()"></div>
+<div class="sc v"></div><div class="sc f"></div>
+<div id="ln" aria-hidden="true">
+ <div class="gh"><svg viewBox="-20 -80 1040 280"><g id="wl"><path d="M-2 -4.4l0 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v46.4l0 0l5.7 2.1v4.2l3.9 1.4v-4.2l5.9 2.1v4.2l3.9 1.4v-4.1l5.9 1.8v4.2l3.9 .9v-4.1l5.9 .7v4.2l4 .5v-4.2l5.8 .9v4.2l4 .7v-4.2l5.8 1v4.2l4 .6v-4.1l5.9 .9v4.2l3.9 .6v-4.2l5.9 .4v4.2l3.9 -.1v-4.2l.2 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v47.3l0 0l5.6 2v4.2l3.8 1.4v-4.2l5.8 2v4.2l3.8 1.1v-4.1l5.8 1.1v4.2l3.9 .6v-4.1l5.7 .8v4.2l3.9 .6v-4.2l5.8 .8v4.2l3.8 .6v-4.2l5.8 .9v4.2l3.8 .5v-4.2l5.8 .6v4.2l3.9 .3v-4.2l5.7 .2v4.2l3.9 -.1v-4.2l5.7 -.3v4.2l3.9 0v-4.2l5.8 1v4.2l3.8 1.1v-4.1l5.8 1.6v4.2l3.8 1.1v-4.1l5.8 1.3v4.2l3.9 .6v-4.1l5.7 .9v4.2l3.9 .6v-4.2l5.8 .9v4.2l3.8 .6v-4.1l5.8 .9v4.2l3.8 .7v-4.2l5.8 1v4.2l3.8 .7v-4.2l5.8 1v4.2l3.9 .7v-4.1l5.7 .9v4.2l3.9 .5v-4.2l5.8 .7v4.2l3.8 .3v-4.1l.2 0v-44l4 0v-3l4 0v5l3 3l4 -1l3 7l4 1l6 5v31.2l0 0l5.5 2.8v4.2l3.8 2.3v-4l5.7 3.4v4.2l3.8 2.3v-4.1l5.6 3.4v4.2l3.8 2.4v-4.1l5.7 3.4v4.2l3.8 2.2v-4.1l5.7 2.6v4.2l3.8 1.3v-4.1l5.6 1.8v4.2l3.8 1.2v-4.2l5.7 1.5v4.2l3.8 .6v-4.1l5.7 .4v4.2l3.8 .1v-4.2l5.6 -.1v4.2l3.8 -.4v-4.2l5.7 -.8v4.2l3.8 -.6v-4.2l5.7 -.5v4.2l3.7 .1v-4.2l5.7 1v4.2l3.8 1.2v-4.2l5.7 2.1v4.2l3.8 1.5v-4.1l5.7 2.2v4.2l3.7 1.4v-4.2l5.7 1.5v4.2l3.8 .7v-4.2l5.7 .7v4.2l3.8 .5v-4.2l.2 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v48.1l0 0l5.5 1.9v4.2l3.8 1.3v-4.2l5.7 1.7v4.2l3.8 .7v-4.2l5.7 .5v4.2l3.8 .2v-4.2l5.7 .3v4.2l3.8 .3v-4.2l5.7 .7v4.2l3.8 .6v-4.2l5.7 .8v4.2l3.8 .6v-4.2l5.7 .8v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 1v4.2l3.8 .6v-4.1l5.7 .6v4.2l3.8 .4v-4.2l5.7 .8v4.2l3.8 .6v-4.2l5.6 1v4.2l3.8 .6v-4.1l5.7 .9v4.2l3.8 .5v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 1.1v4.2l3.8 1.2v-4.2l5.7 1.9v4.2l3.8 1.3v-4.2l5.7 1.9v4.2l3.8 1.3v-4.1l5.7 1.8v4.2l3.8 1.1v-4.1l5.7 1.1v4.2l3.8 .5v-4.2l5.7 .7v4.2l3.8 .4v-4.1l5.7 .6v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .5v-4.2l5.7 .7v4.2l3.8 .4v-4.1l5.7 .6v4.2l3.8 .5v-4.2l.2 0v-44v4l-6.5 -2.2q8.5 -1 12.5 -8.8h16q4 7.8 12.5 8.8l-6.5 2.2v43.9l0 0l5.7 1.9v4.2l4 1.3v-4.1l5.9 1.9v4.2l3.9 1.3v-4.2l6 1.9v4.2l3.9 1.3v-4.2l6 1.5v4.2l3.9 .7v-4.2l5.9 .7v4.2l4 .5v-4.2l5.9 .7v4.2l4 .5v-4.2l5.9 .7v4.2l3.9 .2v-4.2l6 -.1v4.2l3.9 0v-4.2l6 .6v4.2l3.9 .9v-4.2l5.9 1.6v4.2l4 1v-4.1l5.9 1.2v4.2l4 .4v-4.2l5.9 .5v4.2l3.9 .2v-4.1l6 .4v4.2l3.9 .2v-4.1l6 .4v4.2l3.9 .2v-4.2l.2 0v-44v4l-6.5 -2.2q8.5 -1 12.5 -8.8v-4l-5 -2q6.5 -1 9.5 -8h7q3 7 9.5 8l-5 2v4q4 7.8 12.5 8.8l-6.5 2.2v41l0 0"/><path d="M3.7 -28.4v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M15.7 -28.4v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M110.2 -9.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M122.2 -9.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M320 27.5v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M500.5 71.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M512.5 71.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M813.4 120.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M825.4 120.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M979.7 147.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M991.7 147.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2"/></g></svg></div>
+ <div class="rv"><div class="ri"><svg viewBox="-20 -80 1040 280"><use href="#wl"/></svg></div></div>
+ <div id="bk"><div>
+  <svg class="w w1" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.6"/><path stroke-width=".7" opacity=".8" d="M10 1.5v17M2.6 5.8l14.8 8.4M2.6 14.2l14.8-8.4"/></svg>
+  <svg class="w w2" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.6"/><path stroke-width=".7" opacity=".8" d="M10 1.5v17M2.6 5.8l14.8 8.4M2.6 14.2l14.8-8.4"/></svg>
+  <svg class="fr" viewBox="0 0 64 50"><path d="M14 38.5 26.5 28.5 41 24M14 38.5 29 37 41.5 27.5M26.5 28.5 29 37M40.2 20.5 49 38.5M36.5 20.6 41.5 19.6M22 26.2 28.5 25.4"/><path stroke-width="3.5" d="M31 11 38 16.6 40 20M18.5 19.5 30 25.5 26.5 37.5M18.5 19.5 27 27.5 33 38"/><path stroke-width="5.4" d="M19.5 18 31 11"/><circle cx="37.2" cy="6.6" r="3.9" fill="#fff" stroke-width="1.6"/><path stroke-width="1.8" d="M38 3.6 43 5.2"/></svg>
+ </div></div>
+</div>
+<div id="ui">
+ <div id="home">
+  <h1 aria-label="Down the Wall">D<i>O</i><b>W</b>N THE <i>W</i><i>A</i><b>L</b>L</h1>
+  <p class="byline">Made by Pushkar</p>
+  <div class="sl">
+   <div id="ld" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div><span id="pc" aria-hidden="true"><i></i></span><span id="wd"><span class="on">Waking up</span><span></span></span></div><p id="lt">The first visit takes a little longer</p></div>
+   <div id="nt" role="alert"></div>
+  </div>
+ </div>
+</div>
+<div id="cut"></div>
+<noscript><p style="position:fixed;left:6vw;bottom:4vh">Down the Wall needs JavaScript to run.</p></noscript>
+<script>
+// THE LOADING LINE. Four long animations (bike, drawing, digits, wheels) belong to the compositor and keep rolling while the page is busy.
+// Nothing here ever jumps to a number: the page only changes their SPEED, so that they arrive when the work is expected to be over. Work = bytes still to come / speed of the connection + what the game still has to build.
+window.__L = (() => {
+  // what the page fetches before the menu opens: megabytes in all, and the files. They are asked for at once, while the code is still arriving, and handed over when the game wants them. A stale list does no harm, a wrong number only makes the speed less even
+  const MB = 6.7
+  const EARLY = [
+    "wall/pre.json","terrain/near.pak","terrain/mid.pak","terrain/field.pak","terrain/far.pak",
+    "lo/forest/cover.webp","wall/arms.json","lo/terrain/canopy.webp","lo/terrain/canopy_far.webp",
+    "lo/terrain/g0_c.webp","lo/terrain/g0_n.webp","lo/terrain/g1_c.webp","lo/terrain/g1_n.webp",
+    "lo/terrain/g2_c.webp","lo/terrain/g3_n.webp","lo/terrain/g2_n.webp","lo/terrain/g3_c.webp",
+    "lo/wall/bricks_c.webp","lo/wall/bricks_n.webp","lo/wall/grit_c.webp","lo/wall/grit_n.webp","forest/place.bin",
+    "lo/plants/mat_c.webp","lo/plants/mat_n.webp","lo/plants/leaf_c.webp","lo/plants/leaf_n.webp",
+    "forest/leaf_l.json","rider/rider.glb","forest/trees.json","lo/forest/leaf1_c.webp","lo/forest/leaf1_n.webp",
+    "lo/forest/leaf_n.webp","lo/forest/leaf_c.webp","forest/trees.bin","lo/tex/bark_brown_02_n.webp",
+    "lo/tex/bark_brown_02_c.webp","lo/tex/tree_bark_03_c.webp","lo/tex/tree_bark_03_n.webp",
+    "lo/tex/castle_brick_01_c.webp","lo/tex/floor_bricks_02_c.webp","lo/tex/castle_brick_01_n.webp",
+    "lo/tex/medieval_blocks_03_n.webp","lo/tex/floor_bricks_02_n.webp","lo/tex/medieval_blocks_03_c.webp",
+    "lo/tex/castle_wall_slates_n.webp","lo/tex/castle_wall_slates_c.webp","lo/tex/grey_roof_tiles_n.webp",
+    "lo/tex/grey_roof_tiles_c.webp","lo/tex/mossy_rock_c.webp","lo/tex/mossy_rock_n.webp","lo/rider/rider_c.webp",
+    "lo/tex/worn_mossy_plasterwall_c.webp","lo/rider/rider_n.webp","lo/tex/worn_mossy_plasterwall_n.webp",
+    "towers/towers.bin","lo/rider/rider_m.webp","rider/bike.glb","lo/rider/bike_d.webp","lo/rider/bike_m.webp",
+    "lo/rider/bike_k.webp","lo/towers/art.webp","lo/rider/rider_f.webp","lo/towers/stain.webp",
+    "lo/tex/forest_leaves_02_c.webp","forest/match.json","lo/tex/forest_leaves_02_n.webp",
+    "lo/tex/forest_floor_n.webp","lo/tex/forest_floor_c.webp","forest/lift.bin"
+  ]
+  const MODS = [
+    "js/main.js","js/core.js","js/sky.js","vendor/three.module.js","js/ride.js","js/pilot.js","js/ui.js",
+    "js/track.js","js/tick.js","js/pak.js","js/wall.js","js/route_check.js","js/tex.js","js/plants.js",
+    "js/towers.js","js/terrain.js","js/loose.js","js/masonry.js","js/forest.js","vendor/three.core.js",
+    "js/rider.js","js/plants_geo.js","js/life.js","js/wall_wood.js","js/phys.js","js/towers_mat.js","js/crash.js",
+    "js/wall_far.js","js/towers_life.js","js/wall_mat.js","js/bike.js","js/wall_gen.js","js/terrain_rock.js",
+    "js/wall_brick.js","js/forest_geo.js","js/terrain_stones.js","js/forest_foot.js","js/plants_place.js",
+    "js/terrain_worker.js","js/pak_w.js","js/plants_worker.js","js/towers_geo.js","js/wall_worker.js",
+    "js/multi.js"
+  ]
+  const D = document, $ = i => D.getElementById(i), H = D.documentElement,
+    PR = [
+      -4.4,-4.4,-3.7,-0.6,3,6.5,8.5,9.8,11.5,13.2,14.3,14.2,14.5,16.6,20.2,23.6,25.7,27.2,28.7,30.1,31,31.1,30.9,
+      33.3,36.2,38.1,39.7,41.3,43.1,44.9,46.6,47.9,48.9,49.5,51.3,56.3,62.4,68.6,74.7,79.2,82.4,84.6,85.2,84.3,82.9,
+      83.2,86.2,90.1,93.5,95.1,96.4,96.9,98.9,102.3,105.2,106,106.7,108,109.5,110.8,111.9,113.6,114.7,116.3,118,
+      119.3,120.6,123.7,127.1,130.5,132.8,134,135.2,136.4,137.4,138.4,139.4,140.4,141.5,142.7,143.9,145.1,145.8,147,
+      150.1,153.4,156.7,159.7,161.2,162.4,163.6,163.9,164.3,166.8,169.1,170.1,170.8,171.5,172.2,172.7,172.7
+    ],
+    bk = $('bk'), rv = D.querySelector('.rv'), ri = D.querySelector('.ri'), nu = $('pc').firstChild, W = $('wd').children,
+    now = () => performance.now()
+  nu.innerHTML = Array.from({length:101}, (_,i) => `<b>${i}%</b>`).join('')
+  const y = p => {
+    p = Math.min(1, Math.max(0, p))*100;
+    const i = Math.min(99, p|0);
+    return PR[i]+(PR[i+1]-PR[i])*(p-i)
+  }
+  // at normal speed the ride takes 100 s to 95% and then crawls to 98.5%, so it cannot arrive before the game does
+  const K1 = .95, K2 = .985, T1 = 95e3, T0 = 116e3, P = t => t < T1 ? t/1e5 : Math.min(K2, K1+(t-T1)/6e5)
+  const bike = p => ({transform:`translate(${(p*88).toFixed(3)}vw,${(y(p)*.088).toFixed(3)}vw) rotate(${(Math.atan2(y(p+.011)-y(p-.011),22)*57.3).toFixed(2)}deg)`}),
+    X = (p,k) => ({transform:`translateX(${k*(p-1)*100}%)`}), dig = i => ({transform:`translateY(${-i/101*100}%)`})
+  const range = (a,b,n) => Array.from({length:n+1}, (_,i) => a+(b-a)*i/n), still = matchMedia('(prefers-reduced-motion:reduce)').matches
+  let A = [], WH = [], end = 0, b = 0, hold = 0, v = .011
+  {
+    const o = {duration:T0,fill:'both'}, at = (k,t) => ({...k,offset:t/T0})
+    A = [
+      bk.animate([...range(0, K1, 95).map(p => at(bike(p), p*1e5)),at(bike(K2), T0)], o),
+      rv.animate([at(X(0, 1), 0),at(X(K1, 1), T1),at(X(K2, 1), T0)], o),
+      ri.animate([at(X(0, -1), 0),at(X(K1, -1), T1),at(X(K2, -1), T0)], o),
+      nu.animate([{...dig(0),offset:0,easing:'steps(95,end)'},{...dig(95),offset:T1/T0,easing:'steps(3,end)'},{...dig(98),offset:1}], o)
+    ]
+    if (!still)
+      WH = [...D.querySelectorAll('#bk .w')].map(w => w.animate([{transform:'none'},{transform:'rotate(360deg)'}], {duration:1e3,iterations:1/0})).concat(D.querySelector('#bk .fr').animate([{transform:'translateY(-1.2%)'},{transform:'translateY(1.6%)'}], {duration:480,iterations:1/0,direction:'alternate',easing:'ease-in-out'}))
+  }
+  const cur = () => end ? b : P(A[0].currentTime || 0)
+  // wheels turn exactly as fast as the bike rolls
+  const speed = q => {
+    v = q;
+    const r = q*100;
+    A.forEach(a => a.updatePlaybackRate(r));
+    const w = Math.min(2.6, Math.max(.1, q*28.5));
+    WH.forEach((a,i) => a.updatePlaybackRate(i < 2 ? w : Math.max(.35, Math.min(1.5, w))))
+  }
+  speed(v)
+  // ---- bytes: every fetch of the page is read a second time, only to count it. The answer itself is not touched
+  const F0 = window.fetch, urls = [], wait = new Map();
+  let n = 0, known = 0, run = 0, ln = 0, lt = now(), rate = 0, busy = 0, s = 0
+  const count = r => {
+    r.then(q => {
+      if (end || !q.ok || !q.body || !/^http/.test(q.url)) return;
+      urls.push(q.url);
+      known += +q.headers.get('content-length') || 0;
+      run++;
+      const d = q.clone().body.getReader(), f = () => d.read().then(x => {
+        if (x.done) {
+          run--;
+          return
+        }
+        n += x.value.byteLength;
+        return f()
+      });
+      return f()
+    }).catch(() => {});
+    return r
+  }
+  const full = u => new URL(u && u.url || u,D.baseURI).href
+  window.fetch = function(...a) {
+    let u = '', o = a[1];
+    try{
+      if ((o && o.method || a[0].method || 'GET') == 'GET') u = full(a[0])
+    }catch(e){}
+    const w = wait.get(u);
+    if (w) {
+      wait.delete(u);
+      return w.then(q => q && q.ok ? q : F0.apply(this, a))
+    }
+    return count(F0.apply(this, a))
+  }
+  let el_ = 0;
+  const early = () => {
+    if (el_++) return;
+    for (const m of MODS) {
+      const l = D.createElement('link');
+      l.rel = 'modulepreload';
+      l.href = m;
+      D.head.append(l)
+    }
+    for (const f of EARLY) {
+      const u = full('assets/'+f);
+      if (!wait.has(u))
+        wait.set(u, count(F0(u, {priority:/pak$|pre.json$/.test(f) ? 'high' : 'low'})).catch(() => null))
+    }
+  }
+  // ---- how long will it still take? asked three times a second
+  const old = (() => {
+    try{return JSON.parse(localStorage.getItem('wall.load'))}catch(e){}
+  })() || 0, BUILD = Math.min(30, Math.max(2, old.b || 8)), TAIL = old ? .7 : 1.6
+  let left = old.t || 16, built = 0
+  const tick = () => {
+    if (end || hold) return;
+    const t = now(), dt = (t-lt)/1e3;
+    lt = t;
+    const got = n-ln;
+    ln = n
+    if (got > 0 || run) {
+      busy += dt;
+      const q = got/dt;
+      rate = rate ? rate+(q-rate)*Math.min(1, dt*.55) : n/Math.max(.25, busy)
+    }
+    const all = Math.max(MB*1e6, known), miss = s >= .8 ? known-n : Math.max(0, all-n), dl = rate > 1e3 ? miss/rate : miss > 1e5 ? left : 0, L = dl+BUILD*(1-s)*(dl > 2 ? .55 : 1)+TAIL;
+    left += (L-left)*Math.min(1, dt*1.6)
+    const c = cur();
+    speed(v+(Math.min(.45, Math.max(.0035, (1-c)/left))-v)*Math.min(1, dt*2.2));
+    $('ld').setAttribute('aria-valuenow', Math.round(c*100))
+    if (t-wa > 3800 && s > 0 && s < .8) words(IDLE[ix++%4])
+    if (t > 6e3 && left > 5 && c < .7) $('lt').className = 'on'
+  }
+  const iv = setInterval(tick, 330)
+  let wi = 0, wt = 0, wq = null, wl = 'Waking up', wa = 0, ix = 0
+  const IDLE = ['Laying bricks','Growing the forest','Filling the lake','Letting the mist in']      // when one stage waits long for the network
+  const words = w => {
+    if (!w || w == wl) return;
+    wq = w;
+    wa = now();
+    if (wt) return;
+    const f = () => {
+      wt = 0;
+      if (!wq || wq == wl) return;
+      wl = wq;
+      wq = null;
+      wi ^= 1;
+      W[wi].textContent = wl;
+      W[wi].className = 'on';
+      W[1-wi].className = '';
+      wt = setTimeout(f, 850)
+    };
+    f()
+  }
+  // go: p = how much of the work is done, 0..1
+  const go = (p,w) => {
+    words(w);
+    p = +p || 0;
+    if (p > s) s = Math.min(1, p)
+  }
+  const done = () => {
+    if (end) return end;
+    const c = cur(), ms = Math.max(420, 1100*Math.sqrt(1-c)), o = {duration:ms,easing:'cubic-bezier(.45,0,.2,1)',fill:'both'}, i = Math.floor(c*100+1e-6);
+    clearInterval(iv);
+    b = c;
+    window.fetch = F0;
+    if (wait.size)
+      console.debug('fetched early but not used:', [...wait.keys()].join(' '));
+    wait.clear();
+    $('lt').className = ''
+    try{
+      localStorage.setItem('wall.load', JSON.stringify({t:+(now()/1e3).toFixed(1),b:+Math.max(2, now()/1e3-Math.min(busy, .8*now()/1e3)).toFixed(1)}))
+    }catch(e){}
+    const B = [
+      bk.animate(range(c, 1, Math.max(2, Math.ceil((1-c)*100))).map(bike), o),rv.animate([X(c, 1),X(1, 1)], o),
+      ri.animate([X(c, -1),X(1, -1)], o),nu.animate([{...dig(i),easing:`steps(${100-i},end)`},dig(100)], o)
+    ];
+    WH.forEach((a,k) => a.updatePlaybackRate(k < 2 ? 2.6 : 1.5))
+    $('ld').setAttribute('aria-valuenow', 100);
+    return end = new Promise(r => {
+      const f = () => {
+        b = 1;
+        r()
+      };
+      B[0].finished.then(f, f);
+      setTimeout(f, ms+200)
+    }).then(() => {setTimeout(() => {
+      [...A,...B,...WH].forEach(x => x.cancel());
+      $('ln').remove()
+    }, 900)})
+  }
+  // at: stand still at p (for pictures)
+  const at = p => {
+    hold = 1;
+    A.forEach(a => {
+      a.currentTime = p < K1 ? p*1e5 : T1+(p-K1)*6e5;
+      a.pause()
+    });
+    WH.forEach(a => a.pause())
+  }
+  // say: a message instead of the menu. buttons: [[label,function],...]
+  const say = (t,x,bs=[]) => {
+    const e = $('nt');
+    e.textContent = '';
+    for (const q of[t,x])
+      if (q) {
+        const p = D.createElement('p');
+        p.textContent = q;
+        e.append(p)
+      }
+    for (const[l,f]of bs) {
+      const k = D.createElement('button');
+      k.textContent = l;
+      k.onclick = f;
+      e.append(k)
+    }
+    H.classList.add('bad');
+    delete H.dataset.cut;
+    e.querySelector('button')?.focus({preventScroll:true})
+  }
+  const hush = () => H.classList.remove('bad')
+  return{go,done,say,hush,words,cur,at,early,urls,get bytes() {return n},get info() {return{n,known,rate,left,s,v}}}
+})()
+</script>
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script>
+// Can this machine ride at all? Then load the game.
+(() => {
+  const L = window.__L, D = document, Q = new URLSearchParams(location.search), mm = q => matchMedia(q).matches
+  const load = () => {
+    L.hush();
+    L.early();
+    (window.BOOT || (() => import('./js/main.js')))().catch(e => {
+      console.error(e);
+      L.say('The game did not load.', 'Check your connection and try again.', [['Reload',() => location.reload()]])
+    })
+  }
+  const gl = () => {
+    if (Q.has('nogl')) return 0;
+    const t = o => {
+      try{return D.createElement('canvas').getContext('webgl2', o)}catch(e){}
+    };
+    let g = t({failIfMajorPerformanceCaveat:true}), v = 2;
+    if (!g) {
+      g = t({});
+      v = 1
+    }
+    if (!g) return 0
+    const x = g.getExtension('WEBGL_debug_renderer_info'), r = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/swiftshader|llvmpipe|basic render/i.test(r) || g.getParameter(g.MAX_TEXTURE_SIZE) < 8192 || Q.has('slow')) v = 1;
+    g.getExtension('WEBGL_lose_context')?.loseContext();
+    return v
+  }
+  if (Q.has('phone') || (mm('(hover:none) and (pointer:coarse)') && !mm('(any-pointer:fine)') && !Q.has('force')))
+    return L.say('This ride needs a keyboard.', 'Open it on a laptop or a desktop computer. A gamepad works too.', [['Load it anyway',load]])
+  // nobody downloads 20 MB for a ride his browser cannot draw
+  requestAnimationFrame(() => setTimeout(() => {
+    const v = gl();
+    if (v > 1) L.early()
+    if (!v)
+      return L.say('Your browser cannot draw this ride.', 'It needs WebGL 2. Update the browser or turn on hardware acceleration in its settings, then reload.', [['Reload',() => location.reload()]])
+    if (v < 2 && !Q.has('force'))
+      return L.say('This may run slowly here.', 'The browser is drawing without your graphics card. Turn on hardware acceleration in its settings, or try it as it is.', [['Try it anyway',load]])
+    load()
+  }, 0))
+})()
+</script>
+</body>
+</html>
