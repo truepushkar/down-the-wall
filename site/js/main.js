@@ -33,6 +33,7 @@ const mod = async n => {
       await new Promise(q => setTimeout(q, 300<<k))
     }
 }
+const night = Q.get("world") === "diwali"
 const TEST = Q.has('man') || Q.has('bot')
 // ------------------------------------------------------------------ interface (a silent stand-in when it is absent)
 const none = () => {},
@@ -59,7 +60,8 @@ R.autoClear = false;
 R.info.autoReset = false;
 R.setPixelRatio(1)
 // Pipe.render works out the places once per picture, not once per shadow map
-const S = new T.Scene, C = new T.PerspectiveCamera(66,16/9,.08,3e4), P = new Pipe(R,S,C,makeSky), mods = {};
+const nightSky = night ? (await import("./night.js")).sky : ""
+const S = new T.Scene, C = new T.PerspectiveCamera(66,16/9,.08,3e4), P = new Pipe(R,S,C,makeSky,nightSky), mods = {};
 S.matrixAutoUpdate = false;
 S.matrixWorldAutoUpdate = false
 const ride = new Ride({event}), r = ride.r, st = {cam:C.position,s:K.START,rider:V3(0, -999, 0),mode:'menu',q:'high',r,ride}
@@ -895,7 +897,7 @@ async function boot() {
     one = async n => {
       const[k,f=k] = n.split(':'), t = performance.now();
       try{
-        const b = await(await mod(f)).build(ctx);
+        const b = await(await mod(night && f === "towers" ? "fort" : f)).build(ctx);
         mods[k] = b;
         if (b.root) {
           S.add(b.root);
@@ -905,7 +907,7 @@ async function boot() {
         console.log('built', n, Math.round(performance.now()-t)+'ms')
       }catch(e){
         console.warn('module '+k+': '+(e.stack || e.message).slice(0, 400));
-        if (!TEST && ['terrain','wall','rider'].includes(k)) {
+        if ((!TEST && ['terrain','wall','rider'].includes(k)) || (night && k === 'towers')) {
           lost = 1;
           ui.error('A part of the game did not arrive. Check the connection and load the page again.', {title:'Loading stopped.'})
         }
@@ -918,6 +920,7 @@ async function boot() {
   const rd = has('rider') && one('rider');
   if (has('terrain')) await one('terrain');
   await Promise.all([rd,...LIST.filter(k => k != 'terrain' && k != 'crash' && k != 'rider').map(one)]);
+  if (night && mods.wall && mods.towers) mods.towers.mountLights(mods.wall.lamps)
   if (LIST.includes('crash')) await one('crash')
   mark('parts');
   if (mods.rider?.root) Pipe.mov.push(mods.rider.root, ...(mods.rider.moving || []))
@@ -975,6 +978,7 @@ async function boot() {
   mark('menu');
   ui.load(1);
   mode('menu');
+  performance.mark("game-ready")
   window.READY = true;
   if (!Q.has('man')) requestAnimationFrame(loop);
   Promise.resolve(ui.ready()).then(() => {
@@ -984,7 +988,8 @@ async function boot() {
     }
   })
   import('./sound.js').then(async m => {
-    const s = m.makeSound(K);
+    const score = night ? await import('./festival.js').catch(()=>null) : null
+    const s = m.makeSound(K, {festival:score?.festival,clockTime:()=>U.uT.value});
     await s.load?.();
     snd = s;
     if (ride.run) s.start?.(); else s.prepare?.();

@@ -2,6 +2,7 @@
 // Another port:  node start.mjs 8080      Another folder:  node start.mjs 8080 my-site
 // A web page that loads modules and workers cannot run from a double click on index.html, it needs a small server. This is one, with no packages to install.
 import http from 'node:http'
+import {createGzip} from 'node:zlib'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,9 +20,19 @@ export function serve(port = 5220, folder = 'site') {
       if (err || !s.isFile()) { res.writeHead(404).end('Not found'); return }
       // no-cache: the browser asks again after every change you make, so a reload always shows the newest code
       const tag = `"${s.size}-${s.mtimeMs}"`, head = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: tag }
-      if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return }
-      res.writeHead(200, { ...head, 'Content-Length': s.size })
-      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res)
+      const compress = /\.(?:js|html|css|json|svg)$/.test(file) &&
+        /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/.test(req.headers['accept-encoding'] || '')
+      head.Vary = 'Accept-Encoding'
+      if (compress) {
+        head['Content-Encoding'] = 'gzip'
+        head.ETag = tag.slice(0,-1)+'-gzip"'
+      } else head['Content-Length'] = s.size
+      if (req.headers['if-none-match'] === head.ETag) { res.writeHead(304, head).end(); return }
+      res.writeHead(200, head)
+      if (req.method === 'HEAD') return res.end()
+      const input = fs.createReadStream(file)
+      if (compress) input.pipe(createGzip()).pipe(res)
+      else input.pipe(res)
     })
   })
   return new Promise((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', () => ok(server)) })

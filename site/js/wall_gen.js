@@ -231,7 +231,7 @@ export class Shell{
   }
 }
 // ------------------------------------------------------------------ state of one build
-export function generate({ground=null,gaps=null,only=null,log=() => {}}={}) {
+export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {}}={}) {
   const org = Array.from({length:NC}, (_,i) => {
     const s = Math.min((i+.5)*CL, K.LEN-.1), p = K.at(s);
     return[p.x,K.axisY(s),p.z]
@@ -949,6 +949,9 @@ export function generate({ground=null,gaps=null,only=null,log=() => {}}={}) {
       const u = a+(i+.5)*e;
       E.at(u, TH/2, pa);
       const D = pcol(pa, y+.12, 0, E.sd), Q = skew(pa.tx, 0, pa.tz, 0, 1, 0, rnd(key, i, 12)*.022, rnd(key, i, 13)*.022, rnd(key, i, 14)*.03);
+      // Place festival lamps only on coping stones that survived the damage pass.
+      if (lamps && E.sd && e>.23 && g.r<.36 && i===Math.floor(m/2))
+        lamps.push([pa.s,E.sd,pa.x,y+.177,pa.z])
       put(2, pa.s, pa.x+pa.nx*rnd(key, i, 15)*.01, y+.072+.052, pa.z+pa.nz*rnd(key, i, 15)*.01, Q[0], Q[1], Q[2], Q[3], Q[4], Q[5], (e-.007)/2, .053, TH/2-.004, D[0]*.8+.2+rnd(key, i, 17)*.5, .30*hs(key, i, 20)+D[1]*.6, .72+.28*hs(key, i, 19), .010, .72, h > .9 ? .85 : .4*hs(key, i, 18), 64, 1)
     }
   }

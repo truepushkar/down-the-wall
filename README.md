@@ -2,7 +2,7 @@
 
 **[Play Down the Wall](https://truepushkar.github.io/down-the-wall/)** · Made by Pushkar
 
-A mountain bike ride down the Great Wall, 1.8 km from the highest watchtower to the gate by the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
+Choose the Great Wall at sunrise or Diwali Nights in a fictional Rajasthan hill fort. Both rides follow the same 1.74 km course down to the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
 
 ## Start it
 
@@ -20,7 +20,32 @@ python start.py
 
 Then open http://localhost:5220 in Chrome or Edge on a computer. Other browsers were not tested with this package. A double click on `index.html` does not work: a page with modules and workers needs a server, and this is a very small one.
 
-After a change in the code just reload the page.
+Choose a landscape with the mouse or use Tab and Enter. **Change world** returns to the selection screen. **Ride again** keeps the current world. Fastest time and longest jump are stored separately in this browser. The original Great Wall scores stay in place. Settings → Clear records for this world resets only the selected world.
+
+Direct links for a running local server are [Great Wall](http://localhost:5220/?world=sunrise) and [Diwali Nights](http://localhost:5220/?world=diwali). A direct link opens that world's menu.
+
+### How the night ride works
+
+- `site/js/night.js` sets the sky, distant fireworks, haze and moonlit colours in the compositing pass, before antialiasing and bloom.
+- `site/js/fort.js` builds six sandstone gates and batches the lamps. The wall worker exports anchor points on surviving coping stones. The same route file still controls the wheels and collisions.
+- `site/js/festival.js` adds the night score and distant firework reports to the existing mixer. The score is optional. A missing recording does not stop the ride.
+
+### Review checks
+
+Use Chrome and install Playwright for the optional browser tests. Run the following from this folder. Reports and footage are written to a sibling folder named `review`.
+
+```
+node tests/ride.mjs
+node tests/selection.mjs
+node tests/worlds.mjs diwali 1 shots
+node tests/worlds.mjs sunrise 0 shots
+node tests/worlds.mjs diwali 1 live
+node tests/worlds.mjs diwali 1 slow
+node tests/worlds.mjs diwali 1 network
+node tests/preview.mjs
+```
+
+Choose either world and use 1 for the leap or 0 for the longer route. The screenshot test skips GPU draws between samples. Use the live profiles to measure frame times. The slow profile uses 4× CPU throttling. The network profile uses 10 Mbit/s. Timing arrays list sample count, median, 95th percentile and maximum.
 
 ## Keys
 
@@ -107,4 +132,4 @@ GitHub Pages serves the contents of `site/` from the `gh-pages` branch. After ch
 
 ## Licence
 
-The code is MIT: use it, change it, sell it, keep the licence file. Scans and sounds are CC0. three.js and Jolt Physics are MIT, the font is under the Open Font License. Details: `licenses/README.md`.
+The code is MIT: use it, change it, sell it, keep the licence file. Scans and source sound effects are CC0. The Diwali score is generated music. three.js and Jolt Physics are MIT, the font is under the Open Font License. Details: `licenses/README.md`.
