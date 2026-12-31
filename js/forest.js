@@ -215,6 +215,7 @@ const grow = async(n,got) => {
   })
 }
 export async function build({R,P,C,K,mods,Q}) {
+  const dryHills = Q?.get("world") === "diwali"
   const tick = ticker(8), root = new T.Group, t0 = performance.now(), J = await fetch(A+'trees.json').then(r => r.json()),
     NM = J.length, MOD = [], NF = J.findIndex(m => /lean|walk/.test(m.name)), NFAR = NF < 0 ? NM : NF
   const geo = grow(NM, (i,t) => {MOD[i] = t}),
@@ -552,6 +553,8 @@ export async function build({R,P,C,K,mods,Q}) {
       TA[k+1] = y0-.06-v.getUint8(o+9)*.04;
       TB[k+3] = v.getUint8(o+4);
       TA[k+3] = MOVED && onWall(x, z) ? 1e-4 : v.getUint8(o+5)/140;
+      // A lower, patchier canopy on the dry slopes. Track obstacles are added separately.
+      if (dryHills) TA[k+3] *= i%4===0 ? .26 : .79
       TB[k] = v.getUint8(o+6);
       TB[k+1] = v.getUint8(o+7);
       TB[k+2] = v.getUint8(o+8);

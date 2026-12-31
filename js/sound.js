@@ -323,6 +323,7 @@ export function makeSound(K,o={}) {
     h.H = H;
     if (node) node.port.postMessage({bank,hub:H})
     g = h;
+    if (o.festival) h.score = o.festival(x,h.mix,o.clockTime)
     g.vol.gain.setTargetAtTime(vcurve(vol), now(), off ? .01 : .5);
     S.tn = now();
     S.birdT = now()+.6;
@@ -491,6 +492,7 @@ export function makeSound(K,o={}) {
     const t = now(), r = st.r, s = st.s || 0, menu = st.mode == 'menu' || !r;
     S.T += dt;
     S.mode = st.mode;
+    g.score?.update(go && !paused && st.mode === 'play')
     S.dt = dt;
     const play_ = !menu && !paused && st.mode != 'pause', v = play_ ? r.v : 0, air = play_ ? r.air : 0, crash = play_ ? r.crash : 0, cam = st.cam;
     S.r = r
@@ -1101,6 +1103,7 @@ export function makeSound(K,o={}) {
     pause(hard) {
       const was = paused;
       paused = true;
+      g?.score?.fade(false)
       if (g && !was) hush(1);
       if (g && hard && !off) setTimeout(() => paused && x.suspend(), 220)
     },

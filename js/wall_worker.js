@@ -3,7 +3,8 @@ import {generate} from './wall_gen.js'
 import {timber} from './wall_wood.js'
 import {arms,route} from './wall_far.js'
 onmessage = async e => {
-  const t = performance.now(), {I,S,org,put,DR} = generate(e.data), wd = timber(put), out = {org,cats:[],shells:[],far:[],arms:[],wood:[],DR}, T = []
+  const lamps = e.data.festival ? [] : null
+  const t = performance.now(), {I,S,org,put,DR} = generate({...e.data,lamps}), wd = timber(put), out = {org,lamps,cats:[],shells:[],far:[],arms:[],wood:[],DR}, T = []
   const sph = (p,n) => {
     let a = [1e9,1e9,1e9], b = [-1e9,-1e9,-1e9];
     for (let i = 0;i < n;i++)

@@ -28,7 +28,7 @@ const hand = () => new Worker(new URL('./wall_worker.js',import.meta.url),{type:
       w.terminate();
       no(new Error('wall worker '+e.message))
     };
-    w.postMessage(q)
+    w.postMessage({...q,festival:document.documentElement.dataset.world === "diwali"})
   })
 const live = o => o && typeof o == 'object' ? o.$ ? new Float32Array(o.$) : (Object.keys(o).forEach(k => o[k] = live(o[k])),o) : o
 let PRE = null;
@@ -267,5 +267,5 @@ export async function build({mods={},Q}) {
       if (q && q.userData.casc) q.userData.casc = 0
   update(0, 0, {cam:V3(...d.org[0])})
   still(root);
-  return{root,update,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
+  return{root,update,lamps:d.lamps,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
 }

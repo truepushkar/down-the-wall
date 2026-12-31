@@ -5,18 +5,18 @@
 <title>Down the Wall | Made by Pushkar</title>
 <meta name="author" content="Pushkar">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Ride a mountain bike down the Great Wall of China at sunrise. Runs in your browser.">
+<meta name="description" content="Ride the Great Wall at sunrise or a Rajasthan hill fort under Diwali lights.">
 <meta name="theme-color" content="#141b2b">
 <!-- A shared link shows its picture only with a full https address: put the real one into og:url, og:image and twitter:image when the address is known (share.jpg is 1200x630) -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="./">
 <meta property="og:title" content="Down the Wall | Made by Pushkar">
-<meta property="og:description" content="Ride a mountain bike down the Great Wall of China at sunrise. Runs in your browser.">
+<meta property="og:description" content="Ride the Great Wall at sunrise or a Rajasthan hill fort under Diwali lights. Runs in your browser.">
 <meta property="og:image" content="assets/ui/share.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Down the Wall | Made by Pushkar">
-<meta name="twitter:description" content="Ride a mountain bike down the Great Wall of China at sunrise.">
+<meta name="twitter:description" content="Ride the Great Wall at sunrise or a Rajasthan hill fort under Diwali lights.">
 <meta name="twitter:image" content="assets/ui/share.jpg">
 <link rel="icon" type="image/svg+xml" href="assets/ui/icon.svg">
 <link rel="preload" href="assets/ui/hanken.woff2" as="font" type="font/woff2" crossorigin>
@@ -77,8 +77,52 @@ h1 i{font-style:normal;letter-spacing:.11em}h1 b{font-weight:inherit;letter-spac
 </style>
 </head>
 <body>
+<script>
+const params = new URLSearchParams(location.search)
+const diwali = params.get('world') === 'diwali'
+const choosing = !params.has('world') && !['bot','man','m','s','force','nogl','phone'].some(k=>params.has(k))
+document.documentElement.dataset.world = choosing ? 'choose' : diwali ? 'diwali' : 'sunrise'
+if (choosing) document.documentElement.dataset.s = 'choose'
+</script>
+<link rel="stylesheet" href="css/worlds.css">
+<main id="worlds" aria-label="Choose a world">
+  <header>Down the Wall</header>
+  <a href="?world=sunrise" class="world dawn">
+    <div><small>China &nbsp; / &nbsp; Sunrise</small><strong>Great Wall</strong><span>Ride <i aria-hidden="true">→</i></span></div>
+  </a>
+  <a href="?world=diwali" class="world dusk">
+    <div><small>Rajasthan, India &nbsp; / &nbsp; Night</small><strong>Diwali Nights</strong><span>Ride <i aria-hidden="true">→</i></span></div>
+  </a>
+  <footer>Made by Pushkar</footer>
+</main>
+<script>
+if (choosing) {
+  const links = [...document.querySelectorAll('.world')]
+  let selected=0, held=false
+  function select(index) {
+    selected=index
+    links[index].focus()
+  }
+  document.addEventListener('keydown',event=>{
+    if (['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(event.key))
+      select(Number(['ArrowRight','ArrowDown'].includes(event.key)))
+  })
+  function poll(){
+    const pad=Array.from(navigator.getGamepads?.() || []).find(Boolean)
+    if(pad){
+      const axis=pad.axes[0]||0
+      if(axis<-.55 || pad.buttons[14]?.pressed) select(0)
+      if(axis>.55 || pad.buttons[15]?.pressed) select(1)
+      if(pad.buttons[0]?.pressed && !held) links[selected].click()
+      held=!!pad.buttons[0]?.pressed
+    }
+    requestAnimationFrame(poll)
+  }
+  addEventListener('gamepadconnected',poll,{once:true})
+}
+</script>
 <canvas id="c"></canvas>
-<div id="bg"><img alt="" src="assets/ui/menu.webp" fetchpriority="high" decoding="async" onload="this.className='in'" onerror="this.remove()"></div>
+<div id="bg"><img alt="" id="poster" fetchpriority="high" decoding="async" onload="this.className='in'" onerror="this.remove()"></div>
 <div class="sc v"></div><div class="sc f"></div>
 <div id="ln" aria-hidden="true">
  <div class="gh"><svg viewBox="-20 -80 1040 280"><g id="wl"><path d="M-2 -4.4l0 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v46.4l0 0l5.7 2.1v4.2l3.9 1.4v-4.2l5.9 2.1v4.2l3.9 1.4v-4.1l5.9 1.8v4.2l3.9 .9v-4.1l5.9 .7v4.2l4 .5v-4.2l5.8 .9v4.2l4 .7v-4.2l5.8 1v4.2l4 .6v-4.1l5.9 .9v4.2l3.9 .6v-4.2l5.9 .4v4.2l3.9 -.1v-4.2l.2 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v47.3l0 0l5.6 2v4.2l3.8 1.4v-4.2l5.8 2v4.2l3.8 1.1v-4.1l5.8 1.1v4.2l3.9 .6v-4.1l5.7 .8v4.2l3.9 .6v-4.2l5.8 .8v4.2l3.8 .6v-4.2l5.8 .9v4.2l3.8 .5v-4.2l5.8 .6v4.2l3.9 .3v-4.2l5.7 .2v4.2l3.9 -.1v-4.2l5.7 -.3v4.2l3.9 0v-4.2l5.8 1v4.2l3.8 1.1v-4.1l5.8 1.6v4.2l3.8 1.1v-4.1l5.8 1.3v4.2l3.9 .6v-4.1l5.7 .9v4.2l3.9 .6v-4.2l5.8 .9v4.2l3.8 .6v-4.1l5.8 .9v4.2l3.8 .7v-4.2l5.8 1v4.2l3.8 .7v-4.2l5.8 1v4.2l3.9 .7v-4.1l5.7 .9v4.2l3.9 .5v-4.2l5.8 .7v4.2l3.8 .3v-4.1l.2 0v-44l4 0v-3l4 0v5l3 3l4 -1l3 7l4 1l6 5v31.2l0 0l5.5 2.8v4.2l3.8 2.3v-4l5.7 3.4v4.2l3.8 2.3v-4.1l5.6 3.4v4.2l3.8 2.4v-4.1l5.7 3.4v4.2l3.8 2.2v-4.1l5.7 2.6v4.2l3.8 1.3v-4.1l5.6 1.8v4.2l3.8 1.2v-4.2l5.7 1.5v4.2l3.8 .6v-4.1l5.7 .4v4.2l3.8 .1v-4.2l5.6 -.1v4.2l3.8 -.4v-4.2l5.7 -.8v4.2l3.8 -.6v-4.2l5.7 -.5v4.2l3.7 .1v-4.2l5.7 1v4.2l3.8 1.2v-4.2l5.7 2.1v4.2l3.8 1.5v-4.1l5.7 2.2v4.2l3.7 1.4v-4.2l5.7 1.5v4.2l3.8 .7v-4.2l5.7 .7v4.2l3.8 .5v-4.2l.2 0v-44v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2h4v-4.2h4v4.2v48.1l0 0l5.5 1.9v4.2l3.8 1.3v-4.2l5.7 1.7v4.2l3.8 .7v-4.2l5.7 .5v4.2l3.8 .2v-4.2l5.7 .3v4.2l3.8 .3v-4.2l5.7 .7v4.2l3.8 .6v-4.2l5.7 .8v4.2l3.8 .6v-4.2l5.7 .8v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 1v4.2l3.8 .6v-4.1l5.7 .6v4.2l3.8 .4v-4.2l5.7 .8v4.2l3.8 .6v-4.2l5.6 1v4.2l3.8 .6v-4.1l5.7 .9v4.2l3.8 .5v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 1.1v4.2l3.8 1.2v-4.2l5.7 1.9v4.2l3.8 1.3v-4.2l5.7 1.9v4.2l3.8 1.3v-4.1l5.7 1.8v4.2l3.8 1.1v-4.1l5.7 1.1v4.2l3.8 .5v-4.2l5.7 .7v4.2l3.8 .4v-4.1l5.7 .6v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .4v-4.2l5.7 .5v4.2l3.8 .4v-4.2l5.7 .6v4.2l3.8 .5v-4.2l5.7 .6v4.2l3.8 .5v-4.2l5.7 .7v4.2l3.8 .4v-4.1l5.7 .6v4.2l3.8 .5v-4.2l.2 0v-44v4l-6.5 -2.2q8.5 -1 12.5 -8.8h16q4 7.8 12.5 8.8l-6.5 2.2v43.9l0 0l5.7 1.9v4.2l4 1.3v-4.1l5.9 1.9v4.2l3.9 1.3v-4.2l6 1.9v4.2l3.9 1.3v-4.2l6 1.5v4.2l3.9 .7v-4.2l5.9 .7v4.2l4 .5v-4.2l5.9 .7v4.2l4 .5v-4.2l5.9 .7v4.2l3.9 .2v-4.2l6 -.1v4.2l3.9 0v-4.2l6 .6v4.2l3.9 .9v-4.2l5.9 1.6v4.2l4 1v-4.1l5.9 1.2v4.2l4 .4v-4.2l5.9 .5v4.2l3.9 .2v-4.1l6 .4v4.2l3.9 .2v-4.1l6 .4v4.2l3.9 .2v-4.2l.2 0v-44v4l-6.5 -2.2q8.5 -1 12.5 -8.8v-4l-5 -2q6.5 -1 9.5 -8h7q3 7 9.5 8l-5 2v4q4 7.8 12.5 8.8l-6.5 2.2v41l0 0"/><path d="M3.7 -28.4v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M15.7 -28.4v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M110.2 -9.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M122.2 -9.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M320 27.5v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M500.5 71.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M512.5 71.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M813.4 120.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M825.4 120.8v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M979.7 147.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2M991.7 147.7v-6.2a2.3 2.3 0 0 1 4.6 0v6.2"/></g></svg></div>
@@ -104,7 +148,8 @@ h1 i{font-style:normal;letter-spacing:.11em}h1 b{font-weight:inherit;letter-spac
 <script>
 // THE LOADING LINE. Four long animations (bike, drawing, digits, wheels) belong to the compositor and keep rolling while the page is busy.
 // Nothing here ever jumps to a number: the page only changes their SPEED, so that they arrive when the work is expected to be over. Work = bytes still to come / speed of the connection + what the game still has to build.
-window.__L = (() => {
+if (!choosing) document.getElementById('poster').src = 'assets/ui/'+(diwali?'diwali':'menu')+'.webp'
+window.__L = !choosing && (() => {
   // what the page fetches before the menu opens: megabytes in all, and the files. They are asked for at once, while the code is still arriving, and handed over when the game wants them. A stale list does no harm, a wrong number only makes the speed less even
   const MB = 6.7
   const EARLY = [
@@ -137,6 +182,11 @@ window.__L = (() => {
     "js/terrain_worker.js","js/pak_w.js","js/plants_worker.js","js/towers_geo.js","js/wall_worker.js",
     "js/multi.js"
   ]
+  if (diwali) {
+    for (let i=EARLY.length-1;i>=0;i--) if (EARLY[i].includes('towers/')) EARLY.splice(i,1)
+    for (let i=MODS.length-1;i>=0;i--) if (MODS[i].includes('/towers')) MODS.splice(i,1)
+    MODS.push('js/fort.js','js/night.js')
+  }
   const D = document, $ = i => D.getElementById(i), H = D.documentElement,
     PR = [
       -4.4,-4.4,-3.7,-0.6,3,6.5,8.5,9.8,11.5,13.2,14.3,14.2,14.5,16.6,20.2,23.6,25.7,27.2,28.7,30.1,31,31.1,30.9,
@@ -330,6 +380,7 @@ window.__L = (() => {
         p.textContent = q;
         e.append(p)
       }
+    if (!bs.some(([label])=>label==='Change world')) bs = [...bs,['Change world',()=>location.assign('./')]]
     for (const[l,f]of bs) {
       const k = D.createElement('button');
       k.textContent = l;
@@ -349,6 +400,7 @@ window.__L = (() => {
 <script>
 // Can this machine ride at all? Then load the game.
 (() => {
+  if (choosing) return
   const L = window.__L, D = document, Q = new URLSearchParams(location.search), mm = q => matchMedia(q).matches
   const load = () => {
     L.hush();

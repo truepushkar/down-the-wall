@@ -205,7 +205,7 @@ export function makeUI({towers=TOWERS}={}) {
     sync(opener)
   }
   // ---- main menu (in the slot under the title) and the two lines at the right
-  const mn = el('nav', '', item('Play', go('play', 'play'), 'big'), item('Settings', open('settings')), item('Controls', open('controls')));
+  const mn = el('nav', '', item('Play', go('play', 'play'), 'big'), item('Change world', () => location.assign('./')), item('Settings', open('settings')), item('Controls', open('controls')));
   mn.id = 'mn';
   mn.setAttribute('aria-label', 'Main menu');
   mn.inert = true;
@@ -215,9 +215,10 @@ export function makeUI({towers=TOWERS}={}) {
   UI.append(ft)
   const pair = (a,b) => el('p', '', el('b', '', a), ' '+b)
   // the longest jump before this run and in it
-  const sb = store.get('best') || {}, records = {time:+sb.time > 45 ? +sb.time : 0,jump:+sb.jump || 0};
+  const recordKey = document.documentElement.dataset.world === 'diwali' ? 'best.diwali' : 'best'
+  const sb = store.get(recordKey) || {}, records = {time:+sb.time > 45 ? +sb.time : 0,jump:+sb.jump || 0};
   let far0 = records.jump, far1 = 0
-  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), el('p', 'dim', 'Runs in your browser'))
+  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), el('p', 'dim', recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'))
   // ---- pause
   const pz = panel('pause', 'Paused', item('Resume', () => resume(), 'big'), item('Restart', go('restart', 'play')), item('Settings', open('settings')), item('Controls', open('controls')), item('Main menu', go('menu', 'menu')))
   // ---- settings
@@ -293,7 +294,14 @@ export function makeUI({towers=TOWERS}={}) {
   const paintAll = () => Object.values(rows).forEach(f => f());
   paintAll();
   for (const e of['fullscreenchange','webkitfullscreenchange']) D.addEventListener(e, () => paint('full'))
-  panel('settings', 'Settings', el('div', 'rl', list), el('div', 'two', item('Back', () => close()), item('Reset to defaults', () => {
+  const clearRecords = () => {
+    const name = recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'
+    if (!confirm('Clear your best time and longest jump for '+name+'?')) return
+    records.time = records.jump = far0 = far1 = 0
+    store.set(recordKey, records)
+    foot()
+  }
+  panel('settings', 'Settings', el('div', 'rl', list, item('Clear records for this world', clearRecords)), el('div', 'two', item('Back', () => close()), item('Reset to defaults', () => {
     for (const k in DEFAULTS) set(k, DEFAULTS[k])
   })))
   // ---- controls: keys light up when pressed
@@ -317,7 +325,7 @@ export function makeUI({towers=TOWERS}={}) {
     const old = best ?? records.time, rec = record ?? (!old || time < old), far = Math.round(jump) > Math.round(far0);
     if (rec) records.time = time;
     if (jump > records.jump) records.jump = jump;
-    store.set('best', records)
+    store.set(recordKey, records)
     const tiers = [['bronze','Bronze'],['silver','Silver'],['gold','Gold']].map(([k,t]) => ({k,t,s:medals[k]})),
       got = tiers.filter(m => time <= m.s).pop(), next = tiers.find(m => time > m.s),
       gap = next ? (Math.ceil((time-next.s)*10-1e-6)/10).toFixed(1)+' s' : ''
@@ -431,7 +439,7 @@ export function makeUI({towers=TOWERS}={}) {
     if (m > far1) far1 = m;
     if (m > records.jump) {
       records.jump = m;
-      store.set('best', records)
+      store.set(recordKey, records)
     }
     // beside the rider, never on the road in front of him
     const W = innerWidth, h = innerHeight, rem = parseFloat(getComputedStyle(H).fontSize) || 16, X = x ?? W/2, Y = y ?? h*.42, lf = X > W*.62, d = rem*7.4;
@@ -770,7 +778,7 @@ export function makeUI({towers=TOWERS}={}) {
       seen.clear();
       store.set('hints', []);
       records.time = records.jump = 0;
-      store.set('best', records);
+      store.set(recordKey, records);
       foot()
     }
   }

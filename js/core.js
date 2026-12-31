@@ -182,7 +182,7 @@ export class Pipe{
     this.fresh = true
   }
   // tables drawn once, as soon as their shaders are ready (see boot in main.js)
-  constructor(r,scene,cam,sky) {
+  constructor(r,scene,cam,sky,nightSky="") {
     this.r = r;
     this.s = scene;
     this.c = cam;
@@ -244,10 +244,10 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
   ds+=uFog.x*5.*smoothstep(.40,.72,b.r)*exp(-t*.012)*a.g;                                                                // thin wisps close by: they carry the shafts
   if(ds<1e-7)continue;float s=smoothstep(-5.,9.,w.y-F.x)*csh(w);if(t<330.)s*=shad1(P);vec3 S=sunAt(w.y)*PI*ph*s*1.15+amb*(.55+.45*smoothstep(top-90.,top,w.y));float e=exp(-ds*dt);I+=Tr*S*(1.-e);Tr*=e;}
  o0=vec4(I,Tr);}`, {...this.D,uVN:val(34)})
-    this.comp = fmat(dep+this.sky.glsl+`uniform sampler2D tC,tA,tVo;uniform float uAO;void main(){vec4 c=texture(tC,vU);float z=texture(tV,vU).b;vec3 d=ray(vU);vec3 o;
- if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=back(vU,d)*v.a+v.rgb;o0=vec4(o,0.);return;}
+    this.comp = fmat(dep+this.sky.glsl+nightSky+`uniform sampler2D tC,tA,tVo;uniform float uAO;void main(){vec4 c=texture(tC,vU);float z=texture(tV,vU).b;vec3 d=ray(vU);vec3 o;
+ if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=${nightSky ? "nightSky(d)" : "back(vU,d)*v.a+v.rgb"};o0=vec4(o,0.);return;}
  float a=0.,cs=0.,w=0.;vec4 v=vec4(0.);vec2 h=2./uR;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 u=vU+vec2(i,j)*h;vec4 q=texture(tA,u);if(q.g<=0.)continue;float k=1./(.015+abs(q.g-z)/z)*exp(-float(i*i+j*j)*.45);a+=q.r*k;cs+=q.b*k;v+=texture(tVo,u)*k;w+=k;}if(w>0.){a/=w;cs/=w;v/=w;}else{a=1.;v=texture(tVo,vU);}o=c.rgb;float lu=dot(o,vec3(.3,.6,.1));o*=mix(1.,mix(a,1.,sat(lu*.22)*.55)*(1.-.55*cs*smoothstep(.10,.9,lu)),uAO);
- o=aerial(o,d,z)*v.a+v.rgb;o0=vec4(o,1.);}`, {...this.D,...this.sky.uni,tC:n(),tA:n(),tVo:n(),uAO:val(1)})
+ o=${nightSky ? "moonlit(o,d,z,v)" : "aerial(o,d,z)*v.a+v.rgb"};o0=vec4(o,1.);}`, {...this.D,...this.sky.uni,tC:n(),tA:n(),tVo:n(),uAO:val(1)})
     this.taa = fmat(dep+`uniform sampler2D tC,tH,tHV,tSD;uniform float uB,uUp;uniform vec2 uO,uJ;uniform vec3 uDC;uniform mat4 uPVr;vec3 tm(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 it(vec3 c){return c/max(1e-3,1.-max(c.r,max(c.g,c.b)));}
  void main(){vec2 px=1./uR,po=1./uO,pc=vU;float conf=1.;vec4 c0;vec3 c;
  if(uUp>.5){vec2 q0=(vU-uJ)*uR,ic=floor(q0);pc=(ic+.5)*px;vec3 s=vec3(0.);float w=0.,wm=0.,k=mix(2.2,.9,sat(uUp-1.));for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 u=pc+vec2(i,j)*px,e=(u+uJ-vU)*uO;float g=exp(-k*dot(e,e));vec4 t=texture(tC,u);s+=tm(t.rgb)*g;w+=g;wm=max(wm,g);}
