@@ -1,8 +1,8 @@
 # Down the Wall
 
-A mountain bike ride down the Great Wall, 1.8 km from the highest watchtower to the gate by the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
+**[Play Down the Wall](https://truepushkar.github.io/down-the-wall/)** · Made by Pushkar
 
-**Made by Pushkar**
+A mountain bike ride down the Great Wall, 1.8 km from the highest watchtower to the gate by the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
 
 ## Start it
 
