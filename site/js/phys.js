@@ -99,7 +99,7 @@ export class World{
           const q = [f(s, O[k]),f(e, O[k]),f(e, O[k+1]),f(s, O[k+1])];
           if (q.every(v => v[1] > -900)) Q(...q)
         }
-    for (const q of K.RAMPS)
+    for (const q of this.course?.ramps || K.RAMPS)
       if (q.s >= a && q.s < b) {
         const f = (f,l) => [q.x+Math.sin(q.h)*f+Math.cos(q.h)*l,q.y0+q.g*f+q.rise*Math.pow(f/q.l, q.curve),q.z-Math.cos(q.h)*f+Math.sin(q.h)*l], w = q.w/2;
         for (let u = 0;u < q.l-.01;u += .7) {
@@ -153,8 +153,8 @@ export class World{
     J.destroy(l);
     J.destroy(ss)
     const a = i*CH;
-    for (const q of K.OBST)
-      if (q.s >= a && q.s < a+CH && q.kind != 'baskets') {
+    for (const q of this.course?.obst || K.OBST)
+      if (q.s >= a && q.s < a+CH && q.kind != 'baskets' && q.kind != 'pots') {
         const h = q.h/2;
         ids.push(this.stat(q.kind == 'rubble' ? new J.SphereShape(q.r*1.05) : new J.CylinderShape(h,q.r,.02), q.x, q.y+(q.kind == 'rubble' ? -.12 : h), q.z))
       }
@@ -179,6 +179,17 @@ export class World{
   quat(q) {
     this.q.Set(q[0], q[1], q[2], q[3]);
     return this.q
+  }
+  // other ramps and barrels: the pieces are laid again
+  setCourse(ramps,obst) {
+    this.course = {ramps,obst};
+    this.job = null;
+    for (const ids of this.chunks.values())
+      for (const b of ids) {
+        this.bi.RemoveBody(b.GetID());
+        this.bi.DestroyBody(b.GetID())
+      }
+    this.chunks.clear()
   }
   // keeps solid pieces around s: about a millisecond of work per call, or everything at once with `all`
   ensure(s,all) {

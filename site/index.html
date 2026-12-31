@@ -180,12 +180,13 @@ window.__L = !choosing && (() => {
     "js/wall_far.js","js/towers_life.js","js/wall_mat.js","js/bike.js","js/wall_gen.js","js/terrain_rock.js",
     "js/wall_brick.js","js/forest_geo.js","js/terrain_stones.js","js/forest_foot.js","js/plants_place.js",
     "js/terrain_worker.js","js/pak_w.js","js/plants_worker.js","js/towers_geo.js","js/wall_worker.js",
-    "js/multi.js"
+    "js/multi.js","js/stunts.js","js/course.js","js/props.js","js/props_worker.js"
   ]
   if (diwali) {
     for (let i=EARLY.length-1;i>=0;i--) if (EARLY[i].includes('towers/')) EARLY.splice(i,1)
     for (let i=MODS.length-1;i>=0;i--) if (MODS[i].includes('/towers')) MODS.splice(i,1)
-    MODS.push('js/fort.js','js/night.js')
+    MODS.push('js/fort.js','js/night.js','js/fort_geo.js','js/fort_mat.js','js/palace.js','js/fireworks.js','js/safa.js')
+    EARLY[EARLY.indexOf('lo/rider/rider_c.webp')] = 'lo/rider/rider_c_diwali.webp'
   }
   const D = document, $ = i => D.getElementById(i), H = D.documentElement,
     PR = [

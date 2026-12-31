@@ -4,7 +4,7 @@
 // Exports of build(): root, update, height(x,z), normal(x,z,out), drawn(x,z,d) = height as drawn for an eye d metres away, canopy(x,z,out)->{r,g,b,density,autumn}, lake{level,isWater(x,z)}, tex (textures),
 // GLSL (canopy snippet), HD (GLSL: float hDrawn(vec2 w) = height of the drawn ground in a vertex shader) with hdU (its uniforms)
 import * as T from 'three'
-import {mat,fmat,U,V3,SUN} from './core.js'
+import {mat,fmat,U,V3,SUN,NIGHT} from './core.js'
 import {GLSL,layer as later} from './tex.js'
 import {ticker} from './tick.js'
 import {get} from './pak.js'
@@ -82,7 +82,7 @@ void granite(vec3 W,vec3 X,vec3 Y,vec3 M,vec4 o,vec4 rb,float D,out vec3 c,out v
  float li=smoothstep(.55,.72,st*.5+jo*.5);c=mix(c,vec3(.10,.115,.05)*(.6+g*2.),li*(.5*b.y+.22));}
 `
 // light on bare ground: the sky seen from the slope, less blue where it looks at the ground, and warm light thrown back by the sunny slopes opposite
-const AMB = `vec3 skyl(vec3 n,vec3 al,float su){vec3 e=env(n,.58);float l=dot(e,vec3(.3,.6,.1));e=mix(e,vec3(l)*vec3(1.03,1.,.95),.42-.22*sat(n.y));return e+sunAt(uCamW.y)*(uSunD.y*(.5-.5*n.y)*.62+.050)*al*su;}
+const AMB = `vec3 skyl(vec3 n,vec3 al,float su){vec3 e=env(n,.58);float l=dot(e,vec3(.3,.6,.1));e=mix(e,vec3(l)*vec3(1.03,1.,.95),.42-.22*sat(n.y));return e+sunAt(uCamW.y)*(uSunD.y*(.5-.5*n.y)*.62+.050)*al*su${NIGHT ? '+uBuC*(.3+.7*sat(dot(n,uBuD)))' : ''};}
 `
 const nrm = near => `vec2 um=(w-MO)/12288.+.5/1024.,uf=(w-FO)/24576.+.5/1024.;float ek=edgeK(w),mk=midK(w);vec4 nf=vec4(0.);if(mk>0.)nf=textureGrad(tNf,vec3(um,0.),dx/12288.,dy/12288.);if(mk<1.)nf=mix(textureGrad(tNf,vec3(uf,1.),dx/24576.,dy/24576.),nf,mk);
 vec3 a0=vec3(nf.x,0.,nf.y);a0.y=sqrt(max(.02,1.-dot(a0,a0)));float cvS=nf.a,cvL=nf.a;       // openness: .5 flat, more on crests, less in gullies; S = 20 m, L = 300 m
@@ -174,7 +174,7 @@ float su=sunM(W)*csh(W);vec3 am=env(vec3(0.,1.,0.),1.),ls=am+sunAt(W.y)*su*.23;v
 vec3 wc=mix(vec3(.010,.019,.018),vec3(.034,.042,.030),exp(-max(dp,0.)*.35)),body=wc*(am+sunAt(W.y)*su*.18);vec3 bt=exp(-vec3(1.15,.66,.84)*max(dp,0.)*2.);body=mix(body,bed*ls,bt);
 vec3 o=mix(body,rc,F);
 // sun glitter
-{vec3 H=normalize(uSunD+V);float nh=sat(dot(n,H)),rg=mix(.055,.11,calm)+.05*smoothstep(80.,1500.,D),al=rg*rg;o+=sunAt(W.y)*su*rv*min(ggx(nh,nv,uSunD.y,al)*PI,900.)*(.02+.98*pow(1.-sat(dot(H,V)),5.))*uSunD.y;}
+{vec3 H=normalize(uSunD+V);float nh=sat(dot(n,H)),rg=mix(.055,.11,calm)+.05*smoothstep(80.,1500.,D),al=rg*rg;vec3 gl=sunAt(W.y)*su*rv*min(ggx(nh,nv,uSunD.y,al)*PI,900.)*(.02+.98*pow(1.-sat(dot(H,V)),5.))*uSunD.y;${NIGHT ? 'gl/=1.+.55*gl;' : ''}o+=gl;}
 // the film at the very edge: wet stones, and a thin line of foam that breathes
 float edge=smoothstep(-.015,.05,dp);emi=mix(bed*.55*ls,o,edge);emi+=vec3(.16)*ls*smoothstep(.09,.02,abs(dp-.05-.03*sin(uT*.9+w.x*.7+w.y*.9)))*smoothstep(.55,.75,texture(tWv,w/1.3+uT*.03).x)*smoothstep(120.,30.,D);alb=vec3(0.);ao=0.;ro=1.;N=vec3(0.,1.,0.);G=-uSunD;
 `

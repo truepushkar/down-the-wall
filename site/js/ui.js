@@ -20,11 +20,18 @@
 // If the game flies its camera over instead of cutting, set ui.dip=false: only the words fade and the handler is called at once, inside the key press. resume is always called at once.
 // In 'play' the interface listens only for pause: Esc, P, Start on the gamepad, lost pointer lock, hidden or blurred window (ui.autoPause=false switches the last three off).
 // Browser facts: Esc takes the pointer lock away without telling the page (handled: it pauses); after that Chrome refuses a new lock for about 1.3 s, so when requestPointerLock() fails on resume, ask again on the next click.
+import {GOALS,STUNT_MEDALS} from './stunts.js'
 export const HINTS = {                              // [X] is drawn as a key; the second text is for a gamepad
   pedal:['Hold [W] to pedal','Hold [RT] to pedal'],lean:['Steer with [A] [D]','Steer with the left stick'],
   brake:['Hold [S] to brake','Hold [LT] to brake'],
   jump:['Hold [Space] and let go at the edge','Hold [A] and let go at the edge'],
   whip:['[A] [D] in the air to whip','Left stick in the air to whip'],
+  ramp:['Hold [Space] on the ramp, let go at the top','Hold [A] on the ramp, let go at the top'],
+  flip:['In the air: hold [S] for a backflip, let go to land','In the air: pull the left stick back to flip, let go to land'],
+  spin:['In the air: hold [A] or [D] to spin, let go to land','In the air: left stick to the side to spin, let go to land'],
+  grab:['In the air: [Shift] [E] [Q] [F] [C] for tricks','In the air: [X] [B] [RB] [LB] for tricks'],
+  boost:['Hold [Shift] for boost','Hold [X] for boost'],
+  wheel:['Hold [Q] for a wheelie, it keeps the combo alive','Hold [RB] for a wheelie, it keeps the combo alive'],
   back:['[R] takes you back to the last tower','[Y] takes you back to the last tower']
 }
 export const CONTROLS = [                           // keys by their code, so other keyboard layouts show their own letters
@@ -37,13 +44,15 @@ export const CONTROLS = [                           // keys by their code, so ot
     ]
   ],
   ['In the air',[[['KeyA','KeyD'],'Whip'],[['KeyW','KeyS'],'Nose down, nose up'],[['ShiftLeft'],'No hands'],[['KeyE'],'Superman']]],
+  ['Stunt Run and Endless',[[['KeyS','KeyW'],'Backflip, frontflip','Let go to land'],[['KeyA','KeyD'],'Spin'],[['KeyQ','KeyF','KeyC'],'Whip, tabletop, can-can'],[['ShiftLeft'],'Boost on the ground'],[['KeyQ'],'Wheelie on the ground']]],
   ['Any time',[[['Mouse'],'Look around'],[['KeyR'],'Back to the last tower'],[['Escape'],'Pause']]]
 ]
 export const PAD = [
   ['RT','Pedal'],['LT','Brake'],['Left stick','Lean'],['A','Jump'],['X','No hands'],['B','Superman'],
-  ['Right stick','Look'],['Y','Last tower'],['Start','Pause']
+  ['LB','Tabletop'],['RB','Whip, wheelie'],['Right stick','Look'],['Y','Last tower'],['Start','Pause']
 ]
 export const DEFAULTS = {graphics:'auto',scale:1,volume:.8,sens:1,invertY:false,fov:72,shake:true,speed:true}
+const num = v => Math.round(v).toLocaleString('en')
 const pct = v => Math.round(v*100)+'%'
 export const SETTINGS = [                           // o = choice, r = [min,max,step], nothing = on/off
   {k:'graphics',t:'Graphics',o:[['auto','Auto'],['high','High'],['medium','Medium'],['low','Low'],['tiny','Lowest']]},
@@ -97,7 +106,7 @@ function key(c) {
   else e.textContent = letter(c)
   return e
 }
-const PADS = /^(RT|LT|A|B|X|Y|Start)$/, SAME = {Space:'A',W:'RT',S:'LT',Shift:'X',E:'B',R:'Y',Esc:'Start'}
+const PADS = /^(RT|LT|RB|LB|A|B|X|Y|Start)$/, SAME = {Space:'A',W:'RT',S:'LT',Shift:'X',E:'B',R:'Y',Esc:'Start'}
 const rich = (s,pad) => s.split(/(\[[^\]]+\])/).filter(Boolean).map(x => {
   if (x[0] != '[') return x;
   x = x.slice(1, -1);
@@ -205,7 +214,8 @@ export function makeUI({towers=TOWERS}={}) {
     sync(opener)
   }
   // ---- main menu (in the slot under the title) and the two lines at the right
-  const mn = el('nav', '', item('Play', go('play', 'play'), 'big'), item('Change world', () => location.assign('./')), item('Settings', open('settings')), item('Controls', open('controls')));
+  const mn = el('nav', '', item('Time Run', go('play', 'play'), 'big'), item('Stunt Run', go('stunt', 'play'), 'big'), item('Endless', go('endless', 'play'), 'big'), el('div', 'mr', item('Change world', () => location.assign('./')), item('Settings', open('settings')), item('Controls', open('controls'))));
+  ['Beat the clock','Ramps, tricks and combos','Tricks keep the clock running'].forEach((t,i) => mn.children[i].firstChild.append(el('small', '', t)));
   mn.id = 'mn';
   mn.setAttribute('aria-label', 'Main menu');
   mn.inert = true;
@@ -218,7 +228,18 @@ export function makeUI({towers=TOWERS}={}) {
   const recordKey = document.documentElement.dataset.world === 'diwali' ? 'best.diwali' : 'best'
   const sb = store.get(recordKey) || {}, records = {time:+sb.time > 45 ? +sb.time : 0,jump:+sb.jump || 0};
   let far0 = records.jump, far1 = 0
-  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), el('p', 'dim', recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'))
+  // Stunt Run and Endless keep their own records
+  const tail = recordKey === 'best' ? '' : '.diwali', good = v => +v > 0 && isFinite(v) ? +v : 0, own = {stunt:{score:0,combo:0,goals:[]},endless:{score:0,combo:0,laps:0,time:0}};
+  for (const k in own) {
+    const s = store.get(k+tail) || {};
+    for (const n in own[k]) own[k][n] = n == 'goals' ? (Array.isArray(s.goals) ? s.goals.filter(g => GOALS.some(q => q[0] == g)) : []) : good(s[n])
+  }
+  const wipe = () => {
+    Object.assign(own.stunt, {score:0,combo:0,goals:[]});
+    Object.assign(own.endless, {score:0,combo:0,laps:0,time:0});
+    for (const k in own) store.set(k+tail, own[k])
+  }
+  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), ...(own.stunt.score ? [pair(num(own.stunt.score), 'best Stunt Run')] : []), ...(own.endless.score ? [pair(num(own.endless.score), 'best Endless')] : []), el('p', 'dim', recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'))
   // ---- pause
   const pz = panel('pause', 'Paused', item('Resume', () => resume(), 'big'), item('Restart', go('restart', 'play')), item('Settings', open('settings')), item('Controls', open('controls')), item('Main menu', go('menu', 'menu')))
   // ---- settings
@@ -296,9 +317,10 @@ export function makeUI({towers=TOWERS}={}) {
   for (const e of['fullscreenchange','webkitfullscreenchange']) D.addEventListener(e, () => paint('full'))
   const clearRecords = () => {
     const name = recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'
-    if (!confirm('Clear your best time and longest jump for '+name+'?')) return
+    if (!confirm('Clear all records and goals for '+name+'?')) return
     records.time = records.jump = far0 = far1 = 0
     store.set(recordKey, records)
+    wipe()
     foot()
   }
   panel('settings', 'Settings', el('div', 'rl', list, item('Clear records for this world', clearRecords)), el('div', 'two', item('Back', () => close()), item('Reset to defaults', () => {
@@ -318,10 +340,52 @@ export function makeUI({towers=TOWERS}={}) {
     if (hc) putHint()
   }).catch(() => {})
   // ---- the end
-  const eT = el('div', 'et'), eS = el('p', 'es'), eM = el('div', 'md'), eR = el('div', 'er');
-  panel('end', '', eS, eT, eM, eR, item('Ride again', go('restart', 'play'), 'big'), item('Main menu', go('menu', 'menu')));
+  const eT = el('div', 'et'), eS = el('p', 'es'), eM = el('div', 'md'), eR = el('div', 'er'), eG = el('div', 'gl');
+  panel('end', '', eS, eT, eM, eR, eG, item('Ride again', go('restart', 'play'), 'big'), item('Main menu', go('menu', 'menu')));
   eT.setAttribute('role', 'status')
-  function finish({time=0,jump=0,falls=0,medals=MEDALS,best,record}={}) {
+  function finishGame({game,time,jump,falls,score,combo,laps,goals}) {
+    const o = own[game], old = o.score, rec = score > old, st = game == 'stunt', M = STUNT_MEDALS, first = o.combo;
+    o.score = Math.max(old, score);
+    o.combo = Math.max(o.combo, combo);
+    if (st) o.goals = goals; else {
+      o.laps = Math.max(o.laps, laps);
+      o.time = Math.max(o.time, time)
+    }
+    if (jump > records.jump) {
+      records.jump = jump;
+      store.set(recordKey, records)
+    }
+    store.set(game+tail, o);
+    const tiers = [['bronze','Bronze'],['silver','Silver'],['gold','Gold']].map(([k,t]) => ({k,t,s:M[k]})), got = st ? tiers.filter(m => score >= m.s).pop() : null, next = st ? tiers.find(m => score < m.s) : null,
+      say = [...(got ? [el('b', got.k, got.t)] : next ? [el('span', '', num(next.s-score)+' points from '+next.t.toLowerCase())] : [el('b', '', 'Time is up')]),...(rec && old ? [el('span', '', 'New best score')] : [])];
+    say.forEach((e,i) => e.style.setProperty('--i', i));
+    eS.replaceChildren(...say);
+    eT.replaceChildren(num(score));
+    eM.hidden = !st;
+    if (st) {
+      const X = v => Math.min(1, Math.max(.012, Math.sqrt(v/(M.gold*1.3)))), fill = el('u'), dot = el('em', got?.k || '', ...(got ? [el('s'),el('i')] : []));
+      fill.style.setProperty('--x', X(score));
+      dot.style.setProperty('--x', X(score));
+      eM.replaceChildren(fill, ...tiers.map(m => {
+        const e = el('span', (score >= m.s ? 'got ' : '')+(m == got ? 'won '+m.k : ''), el('b', '', m.t), ' '+num(m.s));
+        e.style.left = X(m.s)*100+'%';
+        return e
+      }), el('div', 'dt', dot))
+    }
+    eR.replaceChildren(pair(num(combo), combo > first && first ? 'best combo, a new best' : 'best combo'), ...(st ? [] : [pair(laps, laps == 1 ? 'lap completed' : 'laps completed'),pair(clock(time, 0), 'on the wall')]), pair(Math.round(jump)+' m', 'longest jump'), pair(falls || 'No', falls == 1 ? 'fall' : 'falls'), ...(old && !rec ? [pair(num(old), 'best score')] : []));
+    eG.replaceChildren(...(st ? GOALS.map(([k,t]) => el('p', goals.includes(k) ? 'on' : '', t)) : []));
+    if (got)
+      setTimeout(() => {
+        if (S == 'end') on.medal?.(got.k)
+      }, calm() ? 200 : 1320)
+    foot();
+    show('end');
+    return{record:rec,medal:got?.k || null}
+  }
+  function finish({time=0,jump=0,falls=0,medals=MEDALS,best,record,...more}={}) {
+    if (more.game) return finishGame({time,jump,falls,...more});
+    eM.hidden = false;
+    eG.replaceChildren();
     const old = best ?? records.time, rec = record ?? (!old || time < old), far = Math.round(jump) > Math.round(far0);
     if (rec) records.time = time;
     if (jump > records.jump) records.jump = jump;
@@ -390,7 +454,7 @@ export function makeUI({towers=TOWERS}={}) {
   })
   let hT = -1, hS = -1, hV = -1, hP = -1, hVt = -1e3, hK = 0
   function put({t,v,p}) {
-    if (t !== undefined) {
+    if (t !== undefined && gm != 'endless') {
       const d = Math.floor(Math.max(0, t)*10+1e-4);
       if (d !== hT) {
         hT = d;
@@ -427,6 +491,82 @@ export function makeUI({towers=TOWERS}={}) {
         }
       }
     }
+  }
+  // points: score at the left, the running combo under the clock, what was just done beside the rider, boost under the speed
+  const sN = el('b'), sL = el('small'), cN = el('p', 'cn'), cP = el('b'), cX = el('i'), cW = el('u'), cb = el('div', 'cb', cN, el('p', 'cp', cP, cX), cW), bf = el('u'), tR = el('div', 'tr'), tT = el('b'), tG = el('small'), to = el('div', 'to');
+  tR.append(tT, tG);
+  hud.append(el('div', 'sc_', sN, sL), cb, el('div', 'bo', bf), tR, to);
+  let q0 = {}, rS = 0
+  const put1 = (k,v,f) => {
+    if (q0[k] !== v) {
+      q0[k] = v;
+      f(v)
+    }
+  };
+  function score({score=0,sum=0,mult=0,names=[],wait=0,fuel=0,clock:c,lap}) {
+    // the number runs up to its value instead of jumping
+    rS = score < rS ? score : score-rS < 6 ? score : rS+(score-rS)*.14;
+    put1('s', Math.round(rS), v => sN.textContent = num(v));
+    put1('l', c === null ? '' : 'Lap '+lap, v => sL.textContent = v);
+    put1('on', sum > 0, v => cb.classList.toggle('on', v));
+    if (sum > 0) {
+      put1('n', names.join('  +  '), v => cN.textContent = v);
+      put1('p', Math.round(sum), v => cP.textContent = num(v));
+      put1('x', mult, v => cX.textContent = '×'+v);
+      cW.style.transform = `scaleX(${Math.max(0, Math.min(1, wait)).toFixed(3)})`
+    }
+    put1('f', Math.round(fuel*100), v => {
+      bf.style.transform = `scaleX(${v/100})`;
+      bf.classList.toggle('full', v > 98)
+    });
+    if (c !== null) {
+      const d = Math.ceil(c*10-1e-6);
+      put1('c', d, v => {
+        tN.nodeValue = String(v/10|0);
+        tF.nodeValue = '.'+v%10
+      });
+      put1('low', c < 8, v => H.classList.toggle('low', v))
+    }
+  }
+  let aT = null, aO = null
+  const GR = {perfect:'Perfect',clean:'',sketchy:'Sketchy'}
+  function trick({name,pts,grade}) {
+    tT.textContent = name;
+    tG.textContent = (GR[grade] ? GR[grade]+'  ' : '')+'+'+num(pts);
+    tR.className = 'tr '+grade;
+    aT?.cancel();
+    aT = tR.animate(calm() ? [{opacity:1},{opacity:1,offset:.8},{opacity:0}] : [{opacity:0,transform:'translateY(1rem) scale(.9)',easing:'cubic-bezier(.2,.8,.2,1)'},{opacity:1,transform:'none',offset:.12},{opacity:1,transform:'none',offset:.75},{opacity:0,transform:'translateY(-.6rem)'}], {duration:1500})
+  }
+  const line = []
+  let busyT = 0
+  function toast(a,b='',kind='') {
+    line.push([a,b,kind]);
+    if (line.length > 3) line.shift();
+    if (performance.now() > busyT) nextToast()
+  }
+  function nextToast() {
+    const q = line.shift();
+    if (!q) return;
+    to.replaceChildren(el('b', '', q[0]), ...(q[1] ? [el('small', '', q[1])] : []));
+    to.className = 'to '+q[2];
+    const d = q[2] == 'goal' ? 2200 : 1250;
+    aO?.cancel();
+    aO = to.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.78},{opacity:0}], {duration:d});
+    busyT = performance.now()+d-150;
+    setTimeout(nextToast, d-140)
+  }
+  let gm = 'time'
+  function setGame(g) {
+    gm = g;
+    H.dataset.game = g;
+    H.classList.remove('low');
+    q0 = {};
+    rS = 0;
+    hT = hS = -1;
+    line.length = 0;
+    aT?.cancel();
+    aO?.cancel();
+    cb.classList.remove('on')
   }
   // jump length
   const jm = el('div', 'jm'), jN = el('b'), jn = el('small');
@@ -762,7 +902,7 @@ export function makeUI({towers=TOWERS}={}) {
   const ui = {
     settings,records,on,autoPause:true,dip:true,get screen() {return S},get panel() {return P},
     get gamepad() {return pad},root:UI,
-    set,show,finish,jump,hint,did,charge,hud:put,
+    set,show,finish,score,trick,toast,setGame,knows:k => seen.has(k),get goals() {return own.stunt.goals},own,jump,hint,did,charge,hud:put,
     load(p,t) {L?.go(p, t)},ready() {return(L ? L.done() : Promise.resolve()).then(() => {
       if (S == 'load') show('menu')
     })},
@@ -779,6 +919,7 @@ export function makeUI({towers=TOWERS}={}) {
       store.set('hints', []);
       records.time = records.jump = 0;
       store.set(recordKey, records);
+      wipe();
       foot()
     }
   }

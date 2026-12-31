@@ -448,8 +448,7 @@ export function makeSound(K,o={}) {
   }
   const gust = t => .5+.26*Math.sin(t*.37+1.3)+.17*Math.sin(t*.83+Math.sin(t*.21)*2)+.10*Math.sin(t*1.9+.7)
   // ------------------------------------------------ timber: the very planks that wall_wood.js draws
-  const WOOD = [];
-  K.RAMPS.forEach(R => {
+  const WOOD = [], lay = R => {
     const E = [];
     let s = 0, i = 0;
     while (s < R.l-.05) {
@@ -458,7 +457,8 @@ export function makeSound(K,o={}) {
       i++
     }
     WOOD.push({x:R.x,z:R.z,fx:Math.sin(R.h),fz:-Math.cos(R.h),l:R.l,w:R.w,s:R.s,E,y0:R.y0,g:R.g,rise:R.rise,cv:R.curve})
-  })
+  }
+  K.RAMPS.forEach(lay)
   K.BRIDGES.forEach((q,b) => {
     const dx = q.x1-q.x0, dz = q.z1-q.z0, l = Math.hypot(dx, dz), E = [];
     let s = 0, i = 0;
@@ -469,7 +469,15 @@ export function makeSound(K,o={}) {
     }
     WOOD.push({x:q.x0,z:q.z0,fx:dx/l,fz:dz/l,l,w:q.w,s:null,E,y0:q.y0,g:(q.y1-q.y0)/l,rise:0,cv:1})
   })
+  const FIX = WOOD.length;
+  let laid = K.RAMPS;
   const onWood = (r,u) => {
+      // the ramps of the course that is ridden now
+      if (o.ride && o.ride.ramps !== laid) {
+        laid = o.ride.ramps;
+        WOOD.length = FIX;
+        for (const q of laid) if (q.kind) lay(q)
+      }
       for (const q of WOOD) {
         const dx = r.x-q.x, dz = r.z-q.z;
         if (Math.abs(dx)+Math.abs(dz) > 60) continue;
@@ -939,6 +947,48 @@ export function makeSound(K,o={}) {
       S.ps = null;
       S.hop[0] = S.hop[1] = 0;
       S.breT = T+1;
+      return
+    }
+    // points: small bells that climb with the combo, never louder than the ride
+    if (n[1] == '_') {
+      const w = n.slice(2), T = now()+.004, bell = (L,r,at=0,cut=.35) => {
+        const b = play('bell', 'hin', L-3, {t:T+at,r,lp:14000});
+        if (b) b.a.gain.setTargetAtTime(1e-4, T+at+cut, .22)
+      };
+      if (w == 'trick' && d.n) {
+        S.up2 = Math.min(7, (S.up2 || 0)+1);
+        const r = 1.5*Math.pow(2, [0,2,4,7,9,12,14,16][S.up2]/12);
+        bell(d.grade == 'perfect' ? -17 : -21, r, 0, .22);
+        if (d.grade == 'perfect') bell(-19, r*1.5, .09, .3)
+      }
+      if (w == 'bank') {
+        S.up2 = 0;
+        for (let i = 0;i < 3;i++) bell(-19+Math.min(4, d.pts/8000), [2,2.52,3][i], i*.075, .3)
+      }
+      if (w == 'lost') S.up2 = 0;
+      if (w == 'hoop') {
+        play('whoosh', 'fx', -13, {t:T,r:1.35});
+        bell(-20, 2.52, .02, .25)
+      }
+      if (w == 'pickup') {
+        bell(-19, 2, 0, .14);
+        bell(-18, 3, .08, .3)
+      }
+      if (w == 'goal') for (let i = 0;i < 4;i++) bell(-16, [1.5,2,2.52,3][i], .15+i*.11, .5);
+      if (w == 'low') play('drum', 'hin', d <= 3 ? -12 : -18, {t:T,r:d <= 3 ? 1.5 : 1.25});
+      if (w == 'over') {
+        play('drum', 'hin', -8, {t:T,r:.8});
+        bell(-13, 1, .1, 1.2)
+      }
+      return
+    }
+    if (n == 'boost') {
+      play('whoosh', 'fx', -12, {t,r:.85});
+      return
+    }
+    if (n == 'lap') {
+      play('back', 'fx', -14, {t,r:.8});
+      play('drum', 'hin', -13, {t:t+.05});
       return
     }
     if (n == 'trick') {

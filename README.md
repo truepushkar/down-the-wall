@@ -4,6 +4,10 @@
 
 Choose the Great Wall at sunrise or Diwali Nights in a fictional Rajasthan hill fort. Both rides follow the same 1.74 km course down to the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
 
+[![The rider of Diwali Nights in the air above the lit wall](docs/showcase.jpg)](docs/showcase.mp4)
+
+**[Watch the one-minute showcase](docs/showcase.mp4)**: menus, Stunt Run in both worlds, Endless and the finish of a Time Run, ridden by the autopilot.
+
 ## Start it
 
 You need Node.js (any version from 18) or Python 3. Open a terminal in this folder and type one line:
@@ -24,11 +28,31 @@ Choose a landscape with the mouse or use Tab and Enter. **Change world** returns
 
 Direct links for a running local server are [Great Wall](http://localhost:5220/?world=sunrise) and [Diwali Nights](http://localhost:5220/?world=diwali). A direct link opens that world's menu.
 
+### Three games
+
+| Game | What it is |
+|---|---|
+| Time Run | The wall as it is. Reach the last gate as fast as possible |
+| Stunt Run | The same way with ramps, hoops and barrels. Tricks score points; there are three medals and five goals |
+| Endless | The last gate leads back to the first. Every lap has another course. A clock runs down and tricks fill it up |
+
+Different tricks in one jump, and jumps linked by a short pause or a wheelie, multiply each other. A repeated trick is worth less. Let go of the key to finish a flip or spin: the bike levels out by itself when there is enough height left. A fall loses the running combo, and five seconds in Endless. Points and goals are stored for each world and do not touch the times of Time Run.
+
+- `site/js/ride.js` has the physics of all three. `TS` holds the numbers for higher jumps, turns and boost; Time Run only reads `T`.
+- `site/js/stunts.js` counts points, combos, goals and the clock. `STUNT_MEDALS`, `CLOCK` and `GRAB` are the numbers to change for another balance.
+- `site/js/course.js` chooses ramps and obstacles from checked places. `props.js` draws them, `props_worker.js` builds the ramps ahead of time.
+- `?game=stunt&bot=1` or `?game=endless&bot=1` lets the autopilot play. `?seed=7` gives the same Endless course every time.
+
 ### How the night ride works
 
-- `site/js/night.js` sets the sky, distant fireworks, haze and moonlit colours in the compositing pass, before antialiasing and bloom.
-- `site/js/fort.js` builds six sandstone gates and batches the lamps. The wall worker exports anchor points on surviving coping stones. The same route file still controls the wheels and collisions.
-- `site/js/festival.js` adds the night score and distant firework reports to the existing mixer. The score is optional. A missing recording does not stop the ride.
+- `site/js/core.js` turns the sun into moonlight for this world only (`NIGHT`, `uMoon`) and adds two rows of lamp light beside the rider and the light of the last fireworks (`uLp`, `uBuC`).
+- `site/js/night.js` draws the sky, the stars, the thin cloud and the haze, before antialiasing and bloom.
+- `site/js/fireworks.js` plans and draws the fireworks, their reflections in the lake and the fountains beside the gates. Bursts keep at least half a second between them, so there are fewer than three flashes a second. `prefers-reduced-motion` gives fewer and softer ones and keeps the menu and finish cameras still.
+- `site/js/festival.js` adds the night score to the mixer and plays the report of every planned burst, later and duller with distance. The score is optional. A missing recording does not stop the ride.
+- `site/js/fort_geo.js` shapes the six gates, `fort_mat.js` is their stone, `palace.js` places three palaces and the towns, `fort.js` puts them together and batches the lamps. The wall worker exports anchor points on surviving coping stones. The same route file still controls the wheels and collisions.
+- The rider wears festival clothes in this world: `site/assets/rider/rider_c_diwali.avif` (and its small copy in `assets/lo`) is the painted cloth, `site/js/safa.js` adds the turban with its loose end, the marigolds and the small lights on the bag. The Great Wall rider is the original one.
+- `SAND` in `site/js/wall_mat.js` recolours the riding wall as sandstone.
+- Automatic quality aims at about 43 pictures a second here and at 60 in the Great Wall world (`want` in `main.js`).
 
 ### Review checks
 
@@ -36,16 +60,24 @@ Use Chrome and install Playwright for the optional browser tests. Run the follow
 
 ```
 node tests/ride.mjs
+node tests/stunts.mjs
+node tests/games.mjs diwali stunt
+node tests/showcase.mjs
+node tests/games.mjs sunrise endless
+node tests/games.mjs diwali live
 node tests/selection.mjs
 node tests/worlds.mjs diwali 1 shots
 node tests/worlds.mjs sunrise 0 shots
 node tests/worlds.mjs diwali 1 live
 node tests/worlds.mjs diwali 1 slow
 node tests/worlds.mjs diwali 1 network
+node tests/worlds.mjs diwali 1 moments
+node tests/worlds.mjs diwali 1 calm
 node tests/preview.mjs
+node tests/preview.mjs stunt diwali
 ```
 
-Choose either world and use 1 for the leap or 0 for the longer route. The screenshot test skips GPU draws between samples. Use the live profiles to measure frame times. The slow profile uses 4× CPU throttling. The network profile uses 10 Mbit/s. Timing arrays list sample count, median, 95th percentile and maximum.
+Choose either world and use 1 for the leap or 0 for the longer route. The screenshot test skips GPU draws between samples. Use the live profiles to measure frame times. The slow profile uses 4× CPU throttling. The network profile uses 10 Mbit/s. Moments captures the menu shot, the lake and the finish and counts flashes; calm repeats it with reduced motion. Timing arrays list sample count, median, 95th percentile and maximum.
 
 ## Keys
 
@@ -55,6 +87,9 @@ Choose either world and use 1 for the leap or 0 for the longer route. The screen
 | A / D | lean and turn, in the air: whip |
 | Space | hold, let go to jump. A longer hold jumps higher |
 | Shift, E | in the air: no hands, superman |
+| S / W, A / D | Stunt Run and Endless, in the air: backflip / frontflip, spin |
+| Q, F, C | Stunt Run and Endless, in the air: whip, tabletop, can-can |
+| Shift, Q | Stunt Run and Endless, on the ground: boost, wheelie |
 | Mouse | look around |
 | R | back to the last tower |
 | Esc | pause |
@@ -115,7 +150,7 @@ If you move the sun, know that the shade of the mountains (`assets/terrain/field
 | `wall*.js` | the wall: every brick near you is a real brick |
 | `towers*.js` | six towers with doors, lanterns, flags, fires |
 | `forest*.js`, `plants*.js` | trees and grass, and the wind in them |
-| `rider.js`, `bike.js` | the man and the bike |
+| `rider.js`, `bike.js`, `safa.js` | the man, the bike, and what he wears in Diwali Nights |
 | `phys.js`, `crash.js`, `loose.js` | Jolt Physics: falls and fruit baskets |
 | `life.js` | birds, falling leaves, dust |
 | `sound.js` | all sound |

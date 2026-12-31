@@ -5,6 +5,8 @@ import {SUNV} from './track.js'
 export const V3 = (x=0,y=0,z=0) => new T.Vector3(x,y,z)
 export const SUN = V3(...SUNV).normalize()
 export const SX = new T.Vector3().crossVectors(V3(0, 1, 0), SUN).normalize(), SY = new T.Vector3().crossVectors(SUN, SX)
+// The Diwali world is chosen before anything loads. Its shaders differ in text, those of the other world stay untouched
+export const NIGHT = typeof document != 'undefined' && document.documentElement.dataset.world === 'diwali'
 const val = v => ({value:v}), m4 = () => new T.Matrix4
 export const U = {
   uPN:val(10),uT:val(0),uF:val(0),uAlt:val(400),uCamW:val(V3()),uSunD:val(SUN),uE:val(5.2),tTr:val(null),
@@ -14,6 +16,8 @@ export const U = {
   uWind:val(new T.Vector4(.86,-.5,1,0)),uRd:val(new T.Vector4(0,-999,0,0)),uSB:val(V3()),uCS:val(.75),
   uFlP:val([new T.Vector4,new T.Vector4]),uFlC:val([V3(1, .6, .3),V3(1, .6, .3)])
 }
+// night only: moonlight, the light of the last firework (direction, colour) and the two rows of lamps beside the rider (5 points each, w = power)
+if (NIGHT) Object.assign(U, {uMoon:val(V3(.105, .165, .29)),uBuD:val(V3(0, 1, 0)),uBuC:val(V3(0, 0, 0)),uLp:val(Array.from({length:10}, () => new T.Vector4))})
 export const NOISE = `
 #define sat(x) clamp(x,0.,1.)
 #define PI 3.14159265
@@ -28,7 +32,7 @@ float fb3(vec3 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n3(p);p=p*2.03+7.1;a
 `
 export const COMMON = `precision highp float;precision highp sampler2DShadow;precision highp sampler3D;
 uniform vec3 uCamW,uSunD;uniform float uT,uF,uAlt,uE;uniform sampler2D tTr,tMs,tEnv;uniform sampler2DShadow uS0,uS1,uS2;uniform mat4 uSM[3];uniform vec3 uSR,uSB;uniform vec4 uFlP[2];uniform vec3 uFlC[2];uniform sampler3D tN3;uniform sampler2D tFd;uniform vec4 uFB,uFog,uWind,uRd;uniform float uCS;
-`+NOISE+`
+`+(NIGHT ? 'uniform vec3 uMoon,uBuD,uBuC;uniform vec4 uLp[10];\n' : '')+NOISE+`
 float ign(vec2 p){p+=5.588238*mod(uF,64.);return fract(52.9829189*fract(.06711056*p.x+.00583715*p.y));}
 const float RG=6371.,RT=6471.;   // km
 const vec3 bR=vec3(5.802,13.558,33.1)*1e-3,bO=vec3(.650,1.881,.085)*1e-3;const float bMs=1.7e-3,bMe=1.9e-3;
@@ -36,7 +40,7 @@ vec3 dens(float h){return vec3(exp(-h/8.),exp(-h/1.2),max(0.,1.-abs(h-25.)/15.))
 vec3 ext(vec3 d){return bR*d.x+vec3(bMe)*d.y+bO*d.z;}
 vec2 trUV(float h,float mu){float r=RG+max(h,.0),H=sqrt(RT*RT-RG*RG),rho=sqrt(max(0.,r*r-RG*RG)),D=max(0.,-r*mu+sqrt(max(0.,r*r*(mu*mu-1.)+RT*RT))),a=RT-r,b=rho+H;return vec2((D-a)/(b-a),rho/H);}
 vec3 trans(float h,float mu){if(h>99.9)return vec3(1.);float r=RG+h,mh=-sqrt(max(0.,1.-(RG/r)*(RG/r)));return textureLod(tTr,trUV(h,mu),0.).rgb*smoothstep(mh-.006,mh+.004,mu);}
-vec3 sunAt(float yM){return trans(max(yM,0.)*.001,uSunD.y)*uE;}
+${NIGHT ? 'vec3 sunRaw(float yM){return trans(max(yM,0.)*.001,uSunD.y)*uE;}\nvec3 sunAt(float yM){return sunRaw(yM)*uMoon;}' : 'vec3 sunAt(float yM){return trans(max(yM,0.)*.001,uSunD.y)*uE;}'}
 vec3 msAt(float h,float mu){return textureLod(tMs,vec2(mu*.5+.5,sat(h/100.)),0.).rgb;}
 float phR(float m){return .0596831*(1.+m*m);}
 float phM(float m){const float g=.78;float k=1.5*.0795775*(1.-g*g)/(2.+g*g);return k*(1.+m*m)/pow(1.+g*g-2.*g*m,1.5);}
@@ -46,7 +50,7 @@ float htAt(float h,vec3 d,float t){float b=(RG+h)*d.y;float q=t*t+2.*t*b+h*(2.*R
 void atmos(float h,vec3 d,float t0,float t1,int n,float j,out vec3 L,out vec3 Tr){L=vec3(0.);Tr=vec3(1.);float mu=dot(d,uSunD),pr=phR(mu),pm=phM(mu),p0=t0;
  for(int i=0;i<n;i++){float f=(float(i)+1.)/float(n);float p1=t0+(t1-t0)*f*f,dt=p1-p0,t=p0+dt*j;p0=p1;float hh=max(0.,htAt(h,d,t));vec3 up=normalize(vec3(d.x*t,RG+h+d.y*t,d.z*t));float ms=dot(up,uSunD);vec3 q=dens(hh),e=ext(q),s=bR*q.x*pr+vec3(bMs*q.y*pm);vec3 S=(s*trans(hh,ms)+(bR*q.x+bMs*q.y)*msAt(hh,ms))*uE*PI;vec3 k=exp(-e*dt);L+=Tr*(S-S*k)/max(e,vec3(1e-9));Tr*=k;}}
 vec2 dirUV(vec3 d){return vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5);}
-vec3 env(vec3 d,float r){return textureLod(tEnv,dirUV(d),r*6.).rgb;}
+vec3 env(vec3 d,float r){return textureLod(tEnv,dirUV(d),r*6.).rgb${NIGHT ? '*uMoon' : ''};}
 uniform float uPN;float pcf(sampler2DShadow s,vec3 q,float r,float a){float o=0.;int n=int(uPN);for(int i=0;i<n;i++){float f=(float(i)+a)/uPN,t=a*6.283+float(i)*2.3999;o+=textureLod(s,vec3(q.xy+r*sqrt(f)*vec2(cos(t),sin(t)),q.z),0.);}return o/uPN;}
 // one tap, for the mist
 float shad1(vec3 p){vec3 q=(uSM[1]*vec4(p,1.)).xyz;if(all(lessThan(abs(q-.5),vec3(.49))))return textureLod(uS1,q-vec3(0,0,uSB.y),0.);q=(uSM[2]*vec4(p,1.)).xyz;if(all(lessThan(abs(q-.5),vec3(.49))))return textureLod(uS2,q-vec3(0,0,uSB.z),0.);return 1.;}
@@ -59,6 +63,11 @@ float shad(vec3 p,vec3 n,float a){vec3 w=p+uCamW;float o=sunM(w);if(o<=0.)return
  q=(uSM[0]*vec4(p+n*uSR.x*1.6,1.)).xyz;if(all(lessThan(abs(q-.5),vec3(e,e,.49))))return o*pcf(uS0,q-vec3(0,0,uSB.x),.0013,a);
  q=(uSM[1]*vec4(p+n*uSR.y*1.6,1.)).xyz;if(all(lessThan(abs(q-.5),vec3(e,e,.49))))return o*pcf(uS1,q-vec3(0,0,uSB.y),.0009,a);
  q=(uSM[2]*vec4(p+n*uSR.z*1.6,1.)).xyz;if(all(lessThan(abs(q-.5),vec3(e,e,.49))))return o*pcf(uS2,q-vec3(0,0,uSB.z),.0009,a);return o;}
+`
+const LAMPS = ` o+=da*uBuC*(.3+.7*sat(dot(N,uBuD)))*ao+F0*uBuC*pow(sat(dot(N,normalize(uBuD+V))),24.)*so;
+ // the rows of lamps are lines of light: the nearest point of each row counts
+ for(int k=0;k<2;k++){float bd=1e6,bw=0.;vec3 bq=vec3(0.);for(int i=0;i<4;i++){vec4 A=uLp[k*5+i],B=uLp[k*5+i+1];if(A.w+B.w<=0.)continue;vec3 a=A.xyz-uCamW-P,b=B.xyz-A.xyz;float t=sat(-dot(a,b)/max(dot(b,b),1e-3));vec3 q=a+b*t;float d2=dot(q,q);if(d2<bd){bd=d2;bq=q;bw=mix(A.w,B.w,t);}}
+  if(bw<=0.||bd>400.)continue;float d2=bd+.05;vec3 l=bq*inversesqrt(d2),h=normalize(l+V);float n=sat(dot(N,l)*.8+.2);vec3 c=vec3(1.,.47,.15)*bw*(.94+.06*sin(uT*5.+float(k)*2.))/(sqrt(d2)*(.6+.42*d2));o+=c*(da*n*mix(ao,1.,.4)+F0*n*min(3.,ggx(sat(dot(N,h)),nv,max(n,1e-3),max(.12,ro*ro))*PI));o+=tr*c*.5;}
 `
 export const LIT = `
 // height-field bump: h = height in metres at this pixel
@@ -73,7 +82,7 @@ vec3 shade(vec3 P,vec3 N,vec3 G,vec3 alb,float ro,float met,float ao,float cc,ve
  vec3 R=reflect(-V,N);float so=sat(pow(nv+ao,exp2(-16.*ro-1.))-1.+ao);vec3 Fe=F0+(max(vec3(1.-ro),F0)-F0)*pow(1.-nv,5.);o+=env(R,ro)*Fe*so;
  if(cc>0.){float f=.04+.96*pow(1.-nv,5.);o=o*(1.-f*cc)+cc*f*env(R,.05)*so+cc*sc*sat(nl)*min(ggx(nh,nv,max(nl,1e-3),.004)*PI*(.04+.96*vh),200.);}
  for(int i=0;i<2;i++){if(uFlP[i].w<=0.)continue;vec3 q=uFlP[i].xyz-uCamW-P;float d2=dot(q,q)+.01;vec3 l=q*inversesqrt(d2),h=normalize(l+V);vec3 c=uFlC[i]*uFlP[i].w/d2;float n=sat(dot(N,l)*.85+.15);o+=c*(da*n+F0*n*min(4.,ggx(sat(dot(N,h)),nv,max(n,1e-3),max(.08,ro*ro))*PI));}
- return o;}
+${NIGHT ? LAMPS : ''} return o;}
 `
 const VERT = `precision highp float;
 in vec4 aI;in vec3 aC;out vec3 vP,vN,vO,vC;out vec2 vU;out vec4 vI;uniform mat4 uMR;uniform float uT;
@@ -245,7 +254,7 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
   if(ds<1e-7)continue;float s=smoothstep(-5.,9.,w.y-F.x)*csh(w);if(t<330.)s*=shad1(P);vec3 S=sunAt(w.y)*PI*ph*s*1.15+amb*(.55+.45*smoothstep(top-90.,top,w.y));float e=exp(-ds*dt);I+=Tr*S*(1.-e);Tr*=e;}
  o0=vec4(I,Tr);}`, {...this.D,uVN:val(34)})
     this.comp = fmat(dep+this.sky.glsl+nightSky+`uniform sampler2D tC,tA,tVo;uniform float uAO;void main(){vec4 c=texture(tC,vU);float z=texture(tV,vU).b;vec3 d=ray(vU);vec3 o;
- if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=${nightSky ? "nightSky(d)" : "back(vU,d)*v.a+v.rgb"};o0=vec4(o,0.);return;}
+ if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=${nightSky ? "nightSky(d)*v.a+v.rgb" : "back(vU,d)*v.a+v.rgb"};o0=vec4(o,0.);return;}
  float a=0.,cs=0.,w=0.;vec4 v=vec4(0.);vec2 h=2./uR;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 u=vU+vec2(i,j)*h;vec4 q=texture(tA,u);if(q.g<=0.)continue;float k=1./(.015+abs(q.g-z)/z)*exp(-float(i*i+j*j)*.45);a+=q.r*k;cs+=q.b*k;v+=texture(tVo,u)*k;w+=k;}if(w>0.){a/=w;cs/=w;v/=w;}else{a=1.;v=texture(tVo,vU);}o=c.rgb;float lu=dot(o,vec3(.3,.6,.1));o*=mix(1.,mix(a,1.,sat(lu*.22)*.55)*(1.-.55*cs*smoothstep(.10,.9,lu)),uAO);
  o=${nightSky ? "moonlit(o,d,z,v)" : "aerial(o,d,z)*v.a+v.rgb"};o0=vec4(o,1.);}`, {...this.D,...this.sky.uni,tC:n(),tA:n(),tVo:n(),uAO:val(1)})
     this.taa = fmat(dep+`uniform sampler2D tC,tH,tHV,tSD;uniform float uB,uUp;uniform vec2 uO,uJ;uniform vec3 uDC;uniform mat4 uPVr;vec3 tm(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 it(vec3 c){return c/max(1e-3,1.-max(c.r,max(c.g,c.b)));}

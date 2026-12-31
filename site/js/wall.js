@@ -267,5 +267,5 @@ export async function build({mods={},Q}) {
       if (q && q.userData.casc) q.userData.casc = 0
   update(0, 0, {cam:V3(...d.org[0])})
   still(root);
-  return{root,update,lamps:d.lamps,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
+  return{root,update,wood:{w:M.wood,o:M.rope,c:M.cloth},lamps:d.lamps,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
 }
