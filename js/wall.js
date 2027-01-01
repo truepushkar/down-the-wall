@@ -28,7 +28,7 @@ const hand = () => new Worker(new URL('./wall_worker.js',import.meta.url),{type:
       w.terminate();
       no(new Error('wall worker '+e.message))
     };
-    w.postMessage({...q,festival:K.HOME.opt.festival,obstacles:K.HOME.OBST})
+    w.postMessage({...q,festival:document.documentElement.dataset.world === "diwali"})
   })
 const live = o => o && typeof o == 'object' ? o.$ ? new Float32Array(o.$) : (Object.keys(o).forEach(k => o[k] = live(o[k])),o) : o
 let PRE = null;

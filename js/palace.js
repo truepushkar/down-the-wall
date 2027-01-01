@@ -95,7 +95,15 @@ export function towns(K,H) {
       const a = i*2.4, r = 3.6*Math.sqrt(i)*(1.15+.5*R()), x = p.x+Math.cos(a)*r*1.4, z = p.z+Math.sin(a)*r, y = H(x, z);
       if (!Number.isFinite(y) || y < K.LAKE+1.2) continue;
       const h = 3+3.4*R()*R()+(R() > .9 ? 3 : 0);
-      L.push([x,y+h/2-1,z,4+3*R(),h+3,4+3*R(),turn+Math.floor(R()*2)*.2,R(),i+j*60])
+      // A town on one slope can reach another bend of the wall. Draw all
+      // random values first so rejecting a house leaves its neighbours intact.
+      const w = 4+3*R(), d = 4+3*R(), angle = turn+Math.floor(R()*2)*.2, light = R();
+      const road = K.nearest(x,z);
+      // The half diagonal encloses the footprint at any rotation. Allow
+      // four metres either side for the path and parapets, more in the yard.
+      const clearance = Math.max(4,K.half(road.s,-1)+1,K.half(road.s,1)+1);
+      if (road.d <= clearance+Math.hypot(w,d)/2) continue;
+      L.push([x,y+h/2-1,z,w,h+3,d,angle,light,i+j*60])
     }
   }
   const g = new T.BoxGeometry(), o = new T.InstancedMesh(g,mat({

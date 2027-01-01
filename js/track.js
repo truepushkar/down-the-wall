@@ -305,8 +305,7 @@ export function makeRoute(PLAN,opt={}) {
     z('land2', .8, .55, .5, .55, 'rubble');
     z('leapLand', .86, -.5, .5, .55, 'rubble');
     z('finalStraight', .35, .4, .4, .8, 'baskets');
-    // Keep the landing line into the illuminated finish gate clear.
-    if (!opt.festival) z('finalStraight', .62, -.45, .45, .9, 'cart')
+    z('finalStraight', .62, -.45, .45, .9, 'cart')
     z('bottom', .5, -1.05, .45, .5, 'rubble');
     z('avenueA', .3, -.5, .35, .8, 'baskets');
     z('avenueA', .72, .9, .4, .9, 'cart');
@@ -430,7 +429,7 @@ export const useRoute = r => {
     STEPS,TOWERS,WHEEL,X,Y,Y0,Z,ZONES,at,axisY,berm,curv,deckY,
     half,head,leapGap,locate,mk,nearest,parapet,ruin,slope,wheelY,zone,zoneAt} = r)
 }
-useRoute(globalThis.ROUTE ? makeRoute(...globalThis.ROUTE) : makeRoute(PLAN,{festival:globalThis.document?.documentElement.dataset.world == 'diwali'}))
+useRoute(globalThis.ROUTE ? makeRoute(...globalThis.ROUTE) : makeRoute(PLAN))
 export const HOME = ROUTE                               // the route this page or worker began with
 // ---- the ground outside the wall. The terrain module replaces it with the real height map: setTerrain((x,z)=>y)
 let TF = null
