@@ -1,9 +1,9 @@
 // Stunt Run and Endless without a picture:  node tests/stunts.mjs
-// Rules of points, landings, boost and clock; every ramp at five speeds; many layouts; whole runs with the autopilot.
+// Rules of points, landings, boost and lives; every ramp at five speeds; many layouts; whole runs with the autopilot.
 import assert from 'node:assert/strict'
 import * as K from '../site/js/track.js'
 import {Ride, TS} from '../site/js/ride.js'
-import {Stunts, CLOCK, STUNT_MEDALS, tricks} from '../site/js/stunts.js'
+import {Stunts, STUNT_MEDALS, tricks} from '../site/js/stunts.js'
 import {layout, RAMPS, flight, spans, quiet} from '../site/js/course.js'
 import {stuntPilot} from '../site/js/pilot.js'
 K.setTerrain(() => -999)
@@ -41,6 +41,13 @@ if (!part || part === 'rules') {
     q = jump((t, R, i) => { i[g] = R.tg > .5 ? 1 : 0 })
     assert(!q.crash && q.J.grabs[g] > .3 && q.S.sum > 100, g)
   }
+  for (const [a,b,id] of [
+    ['whip','nohand','bars'], ['whip','cancan','tails'], ['superman','cancan','nacnac'],
+    ['superman','nohand','heel'], ['table','nohand','cliff']
+  ]) {
+    q = jump((t,R,i)=>{if(t<.52)i[a]=i[b]=1})
+    assert(!q.crash && (q.J[id]===1 || q.J.grabs[id]>.12),id+' '+JSON.stringify(q.J))
+  }
   q = jump((t, R, i) => { i.nose = 1 })
   const held = q.crash
   q = jump((t, R, i) => { i.nose = t > .9 ? 1 : 0 })
@@ -63,9 +70,23 @@ if (!part || part === 'rules') {
   assert.equal(S.score, Math.round((a + b) * 2 / 10) * 10); assert.equal(out.at(-1)[0], 'bank')
   S.start('stunt'); land({ spins: 1 }, 'perfect'); const pf = S.sum; S.start('stunt'); land({ spins: 1 }, 'sketchy'); assert(pf > S.sum * 2)
   S.event('crash', 1, 'wall'); assert.equal(S.sum, 0); assert.equal(S.score, 0)
-  S.start('endless'); S.clock = 20; S.event('crash', 1); assert.equal(S.clock, 20 - CLOCK.crash); S.clock = 59; S.event('lap', 1); assert.equal(S.clock, CLOCK.cap)
-  S.start('endless'); S.clock = .01; land({ flips: 1 }); S.update(dt); assert(!S.over && S.clock > 0, 'the last trick saves the ride')
-  S.start('endless'); S.clock = .01; S.update(dt); assert(S.over)
+  S.start('endless')
+  S.update(120)
+  assert.equal(S.lives,3)
+  assert(!('clock' in S))
+  S.event('crash')
+  assert.equal(S.lives,2)
+  const life={kind:'life',s:100,x:0,y:.75,z:0,h:0,r:1}
+  S.update(dt,[life])
+  assert.equal(S.lives,3)
+  S.event('crash')
+  S.update(dt,[life])
+  assert.equal(S.lives,2)
+  S.event('crash')
+  assert(!S.over)
+  S.event('crash')
+  assert(S.over)
+  assert.deepEqual(tricks({bars:1,tails:1,grabs:{nacnac:.3,cliff:.4,heel:.4}}).map(t=>t[0]),['Nac-nac','Cliffhanger','Heel-clicker','Barspin','Tailwhip'])
   // boost
   const B = new Ride(); B.setMode('stunt', { ramps: [], obst: [] }); B.start(); B.reset(612, 12); B.fuel = 1
   const N = new Ride(); N.setMode('stunt', { ramps: [], obst: [] }); N.start(); N.reset(612, 12)
@@ -96,9 +117,8 @@ if (!part || part === 'ramps') {
   console.log(`layouts: ${n} ok, barrels on lap 1/3/6: ${m.map(x => x.toFixed(1)).join(' / ')}`)
 }
 export function run(mode, seed, skill, limit = 900) {
-  const R = new Ride({ event: (n, f, d) => { if (n === 'crash') falls.push(Math.round(R.r.s) + ' ' + d); S.event(n, f, d); if (n === 'lap') next() } }), falls = [], out = {}
+  const R = new Ride({ event: (n, f, d) => { if (n === 'crash') falls.push(Math.round(R.r.s) + ' ' + d); S.event(n, f, d) } }), falls = [], out = {}
   let c, lap = 0, t = 0, air = 0
-  const next = () => { lap++; c = layout(seed, lap, mode); R.course(c) }
   const S = new Stunts(R, { emit: (n, d) => { out[n] = (out[n] || 0) + 1; if (n === 'over') over = 1 } })
   let over = 0
   c = layout(seed, lap = 1, mode); R.setMode(mode, c); R.start(); S.start(mode)
@@ -110,8 +130,6 @@ if (!part || part === 'runs') {
   const st = [0, 1, 2].map(k => run('stunt', 1, k)); st.forEach(show)
   assert(st.every(r => r.done && r.falls.length <= 3)); assert(st[2].air >= 25); assert(st[2].score > st[1].score && st[1].score > st[0].score)
   console.log('medals', STUNT_MEDALS)
-  const E = [0, 1, 2].map(k => [1, 2, 3].map(s => run('endless', s, k, 700))); E.flat().forEach(show)
-  const m = E.map(a => a.reduce((x, r) => x + r.time, 0) / a.length); console.log('mean time by skill', m.map(Math.round).join(' / '))
-  assert(E[0].every(r => r.over)); assert(m[2] > m[1] && m[1] > m[0])
-  assert(E.flat().filter(r => r.skill).every(r => r.falls.length <= 3 + r.laps * 3))
+  const pro = layout(1,1,'pro')
+  assert(pro.ramps.filter(q=>q.kind=='big').length>layout(1,1,'stunt').ramps.filter(q=>q.kind=='big').length)
 }

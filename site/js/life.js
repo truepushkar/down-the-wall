@@ -655,5 +655,5 @@ export async function build({P,mods={}}) {
     }
     if (n == 'smash' && r) burst(r.x, r.y+.2, r.z, .7, r.vx, r.vz, r.s)
   }
-  return{root,update,event,burst,puff,chip,birds,eagles,G0,tris:{bird:BG.tris,eagle:EG.tris}}
+  return{root,update,event,moved() {for (const q of tr) q.on = 0},burst,puff,chip,birds,eagles,G0,tris:{bird:BG.tris,eagle:EG.tris}}
 }

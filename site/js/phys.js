@@ -101,7 +101,7 @@ export class World{
         }
     for (const q of this.course?.ramps || K.RAMPS)
       if (q.s >= a && q.s < b) {
-        const f = (f,l) => [q.x+Math.sin(q.h)*f+Math.cos(q.h)*l,q.y0+q.g*f+q.rise*Math.pow(f/q.l, q.curve),q.z-Math.cos(q.h)*f+Math.sin(q.h)*l], w = q.w/2;
+        const f = (f,l) => [q.x+Math.sin(q.h)*f+Math.cos(q.h)*l,q.y0+q.g*f+K.rampUp(q, Math.min(1, f/q.l)),q.z-Math.cos(q.h)*f+Math.sin(q.h)*l], w = q.w/2;
         for (let u = 0;u < q.l-.01;u += .7) {
           const v = Math.min(q.l, u+.7);
           Q(f(u, -w), f(u, w), f(v, w), f(v, -w))
@@ -135,23 +135,28 @@ export class World{
   }
   *chunk(i) {
     const J = this.J, T = yield*this.tris(i), n = T.length/3, l = new J.TriangleList;
-    l.resize(n);
-    for (let k = 0;k < n;k++) {
-      if (k%48 == 47) yield;
-      const t = l.at(k);
-      for (let j = 0;j < 3;j++) {
-        const v = t.get_mV(j), q = T[k*3+j];
-        v.x = q[0];
-        v.y = q[1];
-        v.z = q[2]
-      }
-    }
-    yield
     const ids = [];
-    const ss = new J.MeshShapeSettings(l), r = ss.Create();
-    if (r.IsValid()) ids.push(this.stat(r.Get(), 0, 0, 0));
-    J.destroy(l);
-    J.destroy(ss)
+    let ss;
+    try {
+      l.resize(n);
+      for (let k = 0;k < n;k++) {
+        if (k%48 == 47) yield;
+        const t = l.at(k);
+        for (let j = 0;j < 3;j++) {
+          const v = t.get_mV(j), q = T[k*3+j];
+          v.x = q[0];
+          v.y = q[1];
+          v.z = q[2]
+        }
+      }
+      yield
+      ss = new J.MeshShapeSettings(l);
+      const r = ss.Create();
+      if (r.IsValid()) ids.push(this.stat(r.Get(), 0, 0, 0));
+    } finally {
+      if (ss) J.destroy(ss);
+      J.destroy(l)
+    }
     const a = i*CH;
     for (const q of this.course?.obst || K.OBST)
       if (q.s >= a && q.s < a+CH && q.kind != 'baskets' && q.kind != 'pots') {
@@ -183,6 +188,7 @@ export class World{
   // other ramps and barrels: the pieces are laid again
   setCourse(ramps,obst) {
     this.course = {ramps,obst};
+    this.job?.return();  // release a partially built native collision mesh
     this.job = null;
     for (const ids of this.chunks.values())
       for (const b of ids) {

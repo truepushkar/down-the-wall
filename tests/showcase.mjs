@@ -54,7 +54,7 @@ const open=async(b,base,k)=>{
  if(!o.q){await p.waitForLoadState('networkidle');return p}
  await p.waitForFunction(()=>window.READY&&G.ui.screen==='menu'&&G.snd?.ready&&G.mods.crash?.world,null,{timeout:150000})
  await p.evaluate(()=>G.sharp);await p.mouse.click(8,8);await p.waitForTimeout(1500);await p.evaluate(ride)
- if(o.game){await p.evaluate(o=>{G.play(o.game);G.ui.show('play');G.U.uT.value=o.clk;},o);await p.waitForTimeout(1500)}
+ if(o.game){await p.evaluate(async o=>{await G.play(o.game);G.ui.show('play');G.U.uT.value=o.clk;},o);await p.waitForTimeout(1500)}
  return p
 }
 const film=async(b,base,k)=>{

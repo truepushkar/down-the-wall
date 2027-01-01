@@ -18,8 +18,8 @@ export function pilot(R,dt,o={}) {
       break
     }
   const g2 = K.GAPS[1];
-  if (r.s > g2.a-34 && r.s < g2.a) tt = -.75;
-  const a = K.LEAP, inL = leap && r.s > K.zone('runup').a+6 && r.s < a.s0+24
+  if (K.LEAP && r.s > g2.a-34 && r.s < g2.a) tt = -.75;
+  const a = K.LEAP, inL = a && leap && r.s > K.zone('runup').a+6 && r.s < a.s0+24
   const e = inL ? wr(Math.atan2(a.x+Math.sin(a.h)*120-r.x, -(a.z-Math.cos(a.h)*120-r.z))-r.h) : wr(K.head(Math.min(K.LEN-1, r.s+1.5+r.v*.12))-r.h)+Math.atan((tt-r.t)/Math.max(4, r.v*.45));
   i.steer = r.air && r.airT < .3 ? 0 : cl(e*4.5, -1, 1)
   let vm = 40;

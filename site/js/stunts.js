@@ -1,6 +1,6 @@
-// POINTS: tricks, combos, boost, goals and the clock of the endless mode. No three.js, no page: tests/stunts.mjs plays it in node.
+// POINTS: tricks, combos, boost, goals and distance and lives. No three.js, no page: tests/stunts.mjs plays it in node.
 //   const S=new Stunts(ride,{emit}); S.start('stunt'|'endless'); S.event(name,force,data) for every event of the ride; S.update(dt)
-//   emit(name,data): trick {name,pts,grade} · bank {pts,time} · lost {pts} · hoop · pickup {kind} · goal {id,text} · near · low · over
+//   emit(name,data): trick {name,pts,grade} · bank {pts} · lost {pts} · hoop · pickup {kind} · goal {id,text} · near · over
 import * as K from './track.js'
 const cl = (x,a,b) => Math.min(b, Math.max(a, x))
 export const GOALS = [
@@ -8,8 +8,7 @@ export const GOALS = [
   ['combo','Bank a combo of 10,000'],['clean','Finish without a crash']
 ]
 export const STUNT_MEDALS = {bronze:25000,silver:90000,gold:200000}
-export const GRAB = {whip:['Whip',150],nohand:['No-hander',250],superman:['Superman',400],table:['Tabletop',200],cancan:['Can-can',250]}
-export const CLOCK = {start:45,cap:60,lap:12,crash:5,pick:6}
+export const GRAB = {whip:['Whip',150],nohand:['No-hander',250],superman:['Superman',400],table:['Tabletop',200],cancan:['Can-can',250],nacnac:['Nac-nac',350],heel:['Heel-clicker',400],cliff:['Cliffhanger',500]}
 const N = ['','','Double ','Triple ','Quad ']
 // everything done in one jump, as a list of [name, points]
 export function tricks(J) {
@@ -18,6 +17,8 @@ export function tricks(J) {
   if (s) L.push([s*360+'',400*s*(1+.5*(s-1))]);
   for (const k in J.grabs)
     if (J.grabs[k] > .12) L.push([GRAB[k][0],Math.round(GRAB[k][1]+Math.min(1.5, J.grabs[k])*200)]);
+  if (J.bars) L.push(['Barspin',450*J.bars]);
+  if (J.tails) L.push(['Tailwhip',650*J.tails]);
   return L
 }
 export class Stunts{
@@ -32,9 +33,11 @@ export class Stunts{
     this.score = this.sum = this.mult = this.wait = this.best = this.laps = this.hoops = this.falls = 0;
     this.names = [];
     this.log = [];
-    this.clock = CLOCK.start;
+    this.lives = 3;
+    this.distance = this.offset = 0;
+    this.p = null;
     this.over = 0;
-    this.lowAt = 9;
+
     this.beam = 0;
     this.near = new Map;
     this.R.fuel = .35;
@@ -78,27 +81,20 @@ export class Stunts{
     const name = T.map(x => x[0]).join(' ') || 'Air';
     this.add(name, pts, Math.max(T.length, 1));
     this.R.fuel = Math.min(1, this.R.fuel+(J.grade == 'perfect' ? .22 : .08)+T.length*.06);
-    this.emit('trick', {name,pts,grade:J.grade,n:T.length,time:T.length ? this.gain(Math.min(5, 1+pts/450)) : 0});
+    this.emit('trick', {name,pts,grade:J.grade,n:T.length});
     if (J.flips > 0) this.goal('flip');
     if (J.spins && T.length > (J.flips ? 2 : 1)) this.goal('spin')
-  }
-  // seconds given back to the clock: at once for every trick, a little more when the combo is banked, less on every lap
-  gain(t) {
-    if (this.mode != 'endless') return 0;
-    t *= Math.pow(.88, this.laps);
-    this.clock = Math.min(CLOCK.cap, this.clock+t);
-    return t
   }
   bank() {
     if (!this.sum) return;
     const p = Math.round(this.sum*this.mult/10)*10;
-    let t = 0;
+
     this.score += p;
     this.best = Math.max(this.best, p);
-    t = this.gain(Math.min(5, .5*Math.sqrt(p/1000)));
+
     this.sum = this.mult = this.wait = 0;
     this.names = [];
-    this.emit('bank', {pts:p,time:t});
+    this.emit('bank', {pts:p});
     if (p >= 1e4) this.goal('combo')
   }
   event(n,f,d) {
@@ -110,20 +106,24 @@ export class Stunts{
       if (this.sum) this.emit('lost', {pts:this.sum*this.mult});
       this.sum = this.mult = this.wait = 0;
       this.names = [];
-      if (this.mode == 'endless') this.clock = Math.max(0, this.clock-CLOCK.crash)
+      if (this.mode == 'endless' && --this.lives === 0) {
+        this.over = 1;
+        this.emit('over')
+      }
     }
     if (n == 'lap') {
       this.laps++;
       this.near.clear();
       this.took.clear();
-      this.clock = Math.min(CLOCK.cap, this.clock+CLOCK.lap*Math.pow(.88, this.laps-1))
+      this.offset += d || 0;
+      this.p = null
     }
     if (n == 'finish') {
       this.bank();
       if (!this.falls) this.goal('clean')
     }
   }
-  // course.items: hoops, clocks and boost, passed between the last step and this one
+  // course.items: hoops, hearts and boost, passed between the last step and this one
   items(L=[]) {
     const r = this.R.r, p = this.p || (this.p = {x:r.x,y:r.y,z:r.z});
     if (Math.hypot(r.x-p.x, r.z-p.z) < 12)
@@ -133,6 +133,7 @@ export class Stunts{
         if (a > 0 || b < 0) continue;
         const k = a/(a-b || 1), x = p.x+(r.x-p.x)*k-q.x, y = p.y+(r.y-p.y)*k+.75-q.y, z = p.z+(r.z-p.z)*k-q.z;
         if (Math.hypot(x, y, z) > q.r) continue;
+        if (q.kind == 'life' && this.lives == 3) continue;
         this.took.add(q);
         if (q.kind == 'hoop') {
           if (this.R.J) this.R.J.hoops++;
@@ -141,7 +142,7 @@ export class Stunts{
           this.emit('hoop', q);
           if (++this.hoops >= 5) this.goal('hoops')
         } else {
-          if (q.kind == 'clock') this.clock = Math.min(CLOCK.cap, this.clock+CLOCK.pick); else this.R.fuel = Math.min(1, this.R.fuel+.4);
+          if (q.kind == 'life') this.lives = Math.min(3, this.lives+1); else this.R.fuel = Math.min(1, this.R.fuel+.4);
           this.emit('pickup', q)
         }
       }
@@ -152,13 +153,13 @@ export class Stunts{
   update(dt,items) {
     const R = this.R, r = R.r;
     if (this.over || !R.run || R.done || !(dt > 0)) return;
-    this.items(items);
+    if (!r.crash) this.items(items);
     if (!r.crash && !r.air) {
       if (R.plank?.id == 'beam' && r.v > 2) {
         this.beam += dt;
         this.small('Beam', 250*dt)
       } else this.beam = 0;
-      if (r.wheel > .7) this.small('Wheelie', 120*dt)
+      if (r.wheel > .7) this.small(r.manual ? 'Manual' : 'Wheelie', (r.manual ? 180 : 120)*dt)
     }
     // close passes
     if (!r.crash && r.v > 8)
@@ -177,19 +178,7 @@ export class Stunts{
       this.wait -= dt;
       if (this.wait <= 0) this.bank()
     }
-    if (this.mode == 'endless') {
-      if (R.time > 0) this.clock = Math.max(0, this.clock-dt);
-      const n = Math.ceil(this.clock);
-      if (n <= 8 && n < this.lowAt && n > 0) this.emit('low', n);
-      this.lowAt = n;
-      // out of time: a jump already begun still counts, and may save the ride
-      if (this.clock <= 0 && !r.air && !r.crash) {
-        this.bank();
-        if (this.clock <= 0) {
-          this.over = 1;
-          this.emit('over')
-        }
-      }
-    }
+    if (this.mode == 'endless' && !r.crash)
+      this.distance = Math.max(this.distance, this.offset+r.s-K.START)
   }
 }

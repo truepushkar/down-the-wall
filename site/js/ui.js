@@ -29,7 +29,7 @@ export const HINTS = {                              // [X] is drawn as a key; th
   ramp:['Hold [Space] on the ramp, let go at the top','Hold [A] on the ramp, let go at the top'],
   flip:['In the air: hold [S] for a backflip, let go to land','In the air: pull the left stick back to flip, let go to land'],
   spin:['In the air: hold [A] or [D] to spin, let go to land','In the air: left stick to the side to spin, let go to land'],
-  grab:['In the air: [Shift] [E] [Q] [F] [C] for tricks','In the air: [X] [B] [RB] [LB] for tricks'],
+  grab:['Try [Q] + [Shift] for a barspin or [Q] + [C] for a tailwhip','In the air: [X] [B] [RB] [LB] for tricks'],
   boost:['Hold [Shift] for boost','Hold [X] for boost'],
   wheel:['Hold [Q] for a wheelie, it keeps the combo alive','Hold [RB] for a wheelie, it keeps the combo alive'],
   back:['[R] takes you back to the last tower','[Y] takes you back to the last tower']
@@ -44,7 +44,7 @@ export const CONTROLS = [                           // keys by their code, so ot
     ]
   ],
   ['In the air',[[['KeyA','KeyD'],'Whip'],[['KeyW','KeyS'],'Nose down, nose up'],[['ShiftLeft'],'No hands'],[['KeyE'],'Superman']]],
-  ['Stunt Run and Endless',[[['KeyS','KeyW'],'Backflip, frontflip','Let go to land'],[['KeyA','KeyD'],'Spin'],[['KeyQ','KeyF','KeyC'],'Whip, tabletop, can-can'],[['ShiftLeft'],'Boost on the ground'],[['KeyQ'],'Wheelie on the ground']]],
+  ['Stunt Run and Endless',[[['KeyS','KeyW'],'Backflip, frontflip','Let go to land'],[['KeyA','KeyD'],'Spin'],[['KeyQ','KeyF','KeyC'],'Whip, tabletop, can-can'],[['ShiftLeft'],'Boost on the ground'],[['KeyQ'],'Wheelie, coast for manual'],[['KeyQ','ShiftLeft'],'Barspin together'],[['KeyQ','KeyC'],'Tailwhip together'],[['KeyE','KeyC'],'Nac-nac together'],[['KeyE','ShiftLeft'],'Heel-clicker together'],[['KeyF','ShiftLeft'],'Cliffhanger together']]],
   ['Any time',[[['Mouse'],'Look around'],[['KeyR'],'Back to the last tower'],[['Escape'],'Pause']]]
 ]
 export const PAD = [
@@ -172,8 +172,8 @@ export function makeUI({towers=TOWERS}={}) {
     UI.append(e);
     return e
   }
-  const act = (name,to) => () => {
-    if (on[name]?.() !== false) show(to)
+  const act = (name,to) => async () => {
+    if (await on[name]?.() !== false) show(to)
   }
   // to another place of the game: words out, dark, change, two drawn frames, picture back
   const go = (name,to) => () => {
@@ -186,8 +186,8 @@ export function makeUI({towers=TOWERS}={}) {
     if (!ui.dip) return f();
     going = 1;
     H.dataset.cut = '';
-    setTimeout(() => {
-      try{f()}finally{
+    setTimeout(async () => {
+      try{await f()}finally{
         const t = performance.now();
         let n = 0;
         const back = () => {
@@ -215,7 +215,30 @@ export function makeUI({towers=TOWERS}={}) {
   }
   // ---- main menu (in the slot under the title) and the two lines at the right
   const mn = el('nav', '', item('Time Run', go('play', 'play'), 'big'), item('Stunt Run', go('stunt', 'play'), 'big'), item('Endless', go('endless', 'play'), 'big'), el('div', 'mr', item('Change world', () => location.assign('./')), item('Settings', open('settings')), item('Controls', open('controls'))));
-  ['Beat the clock','Ramps, tricks and combos','Tricks keep the clock running'].forEach((t,i) => mn.children[i].firstChild.append(el('small', '', t)));
+  ['Beat the clock','Ramps, tricks and combos','Three lives, ride for distance'].forEach((t,i) => mn.children[i].firstChild.append(el('small', '', t)));
+  const world = H.dataset.world, both = world == 'both';
+  let pro = false, seed = +new URLSearchParams(location.search).get('seed') || store.get('route.'+world) || 1;
+  const difficulty = item('Stunts · Normal', b => {
+    pro = !pro;
+    b.firstChild.textContent = 'Stunts · '+(pro?'Pro':'Normal');
+    loadScores();
+    foot()
+  });
+  const route = item('New route', () => {
+    seed = 1+Math.floor(Math.random()*1e6);
+    const url = new URL(location.href);
+    url.searchParams.delete('seed');
+    history.replaceState(null,'',url);
+    store.set('route.'+world,seed);
+    loadScores();
+    foot()
+  });
+  if (both) {
+    mn.children[0].remove();
+    mn.children[0].remove();
+    mn.firstChild.firstChild.firstChild.nodeValue = 'Both Worlds'
+  }
+  mn.insertBefore(el('div','mr',...(both?[]:[difficulty]),route),mn.lastChild);
   mn.id = 'mn';
   mn.setAttribute('aria-label', 'Main menu');
   mn.inert = true;
@@ -225,21 +248,31 @@ export function makeUI({towers=TOWERS}={}) {
   UI.append(ft)
   const pair = (a,b) => el('p', '', el('b', '', a), ' '+b)
   // the longest jump before this run and in it
-  const recordKey = document.documentElement.dataset.world === 'diwali' ? 'best.diwali' : 'best'
+  const recordKey = world == 'sunrise' ? 'best' : 'best.'+world
   const sb = store.get(recordKey) || {}, records = {time:+sb.time > 45 ? +sb.time : 0,jump:+sb.jump || 0};
   let far0 = records.jump, far1 = 0
   // Stunt Run and Endless keep their own records
-  const tail = recordKey === 'best' ? '' : '.diwali', good = v => +v > 0 && isFinite(v) ? +v : 0, own = {stunt:{score:0,combo:0,goals:[]},endless:{score:0,combo:0,laps:0,time:0}};
-  for (const k in own) {
-    const s = store.get(k+tail) || {};
-    for (const n in own[k]) own[k][n] = n == 'goals' ? (Array.isArray(s.goals) ? s.goals.filter(g => GOALS.some(q => q[0] == g)) : []) : good(s[n])
+  const tail = recordKey.slice(4), good = v => +v > 0 && isFinite(v) ? +v : 0, own = {stunt:{score:0,combo:0,goals:[]},endless:{distance:0,score:0,combo:0,laps:0,time:0}};
+  const keyFor = k => k == 'endless' ? 'distance'+tail+'.'+seed : k+tail+(pro?'.pro':'');
+  loadScores();
+  function loadScores() {
+    for (const k in own) {
+      const s = store.get(keyFor(k)) || {};
+      for (const n in own[k]) own[k][n] = n == 'goals' ? (Array.isArray(s.goals) ? s.goals.filter(g => GOALS.some(q => q[0] == g)) : []) : good(s[n])
+    }
   }
   const wipe = () => {
+    on.clearGhosts?.();
     Object.assign(own.stunt, {score:0,combo:0,goals:[]});
-    Object.assign(own.endless, {score:0,combo:0,laps:0,time:0});
-    for (const k in own) store.set(k+tail, own[k])
+    Object.assign(own.endless, {distance:0,score:0,combo:0,laps:0,time:0});
+    try {
+      const prefix = 'wall.distance'+tail+'.';
+      for (const k of Object.keys(localStorage))
+        if (k == 'wall.stunt'+tail || k == 'wall.stunt'+tail+'.pro' ||
+            k.startsWith(prefix) && /^\d+$/.test(k.slice(prefix.length))) localStorage.removeItem(k)
+    } catch {}
   }
-  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), ...(own.stunt.score ? [pair(num(own.stunt.score), 'best Stunt Run')] : []), ...(own.endless.score ? [pair(num(own.endless.score), 'best Endless')] : []), el('p', 'dim', recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'))
+  const foot = () => ft.replaceChildren(...(records.time ? [pair(clock(records.time), 'best run')] : []), ...(records.jump ? [pair(Math.round(records.jump)+' m', 'longest jump')] : []), ...(own.stunt.score ? [pair(num(own.stunt.score), 'best Stunt Run')] : []), ...(own.endless.distance ? [pair(num(own.endless.distance)+' m', 'best Endless')] : []), el('p','','Route ',el('b','','#'+seed)), el('p', 'dim', both ? 'Both Worlds' : world == 'sunrise' ? 'Great Wall' : 'Diwali Nights'))
   // ---- pause
   const pz = panel('pause', 'Paused', item('Resume', () => resume(), 'big'), item('Restart', go('restart', 'play')), item('Settings', open('settings')), item('Controls', open('controls')), item('Main menu', go('menu', 'menu')))
   // ---- settings
@@ -316,7 +349,7 @@ export function makeUI({towers=TOWERS}={}) {
   paintAll();
   for (const e of['fullscreenchange','webkitfullscreenchange']) D.addEventListener(e, () => paint('full'))
   const clearRecords = () => {
-    const name = recordKey === 'best' ? 'Great Wall' : 'Diwali Nights'
+    const name = both ? 'Both Worlds' : world == 'sunrise' ? 'Great Wall' : 'Diwali Nights'
     if (!confirm('Clear all records and goals for '+name+'?')) return
     records.time = records.jump = far0 = far1 = 0
     store.set(recordKey, records)
@@ -343,9 +376,10 @@ export function makeUI({towers=TOWERS}={}) {
   const eT = el('div', 'et'), eS = el('p', 'es'), eM = el('div', 'md'), eR = el('div', 'er'), eG = el('div', 'gl');
   panel('end', '', eS, eT, eM, eR, eG, item('Ride again', go('restart', 'play'), 'big'), item('Main menu', go('menu', 'menu')));
   eT.setAttribute('role', 'status')
-  function finishGame({game,time,jump,falls,score,combo,laps,goals}) {
-    const o = own[game], old = o.score, rec = score > old, st = game == 'stunt', M = STUNT_MEDALS, first = o.combo;
-    o.score = Math.max(old, score);
+  function finishGame({game,time,jump,falls,score,combo,laps,goals,distance}) {
+    const o = own[game], st = game == 'stunt', old = st ? o.score : o.distance, rec = (st ? score : distance) > old, M = STUNT_MEDALS, first = o.combo;
+    o.score = Math.max(o.score, score);
+    if (!st) o.distance = Math.max(old,distance);
     o.combo = Math.max(o.combo, combo);
     if (st) o.goals = goals; else {
       o.laps = Math.max(o.laps, laps);
@@ -355,12 +389,12 @@ export function makeUI({towers=TOWERS}={}) {
       records.jump = jump;
       store.set(recordKey, records)
     }
-    store.set(game+tail, o);
+    store.set(keyFor(game), o);
     const tiers = [['bronze','Bronze'],['silver','Silver'],['gold','Gold']].map(([k,t]) => ({k,t,s:M[k]})), got = st ? tiers.filter(m => score >= m.s).pop() : null, next = st ? tiers.find(m => score < m.s) : null,
-      say = [...(got ? [el('b', got.k, got.t)] : next ? [el('span', '', num(next.s-score)+' points from '+next.t.toLowerCase())] : [el('b', '', 'Time is up')]),...(rec && old ? [el('span', '', 'New best score')] : [])];
+      say = [...(got ? [el('b', got.k, got.t)] : next ? [el('span', '', num(next.s-score)+' points from '+next.t.toLowerCase())] : [el('b', '', 'Out of lives')]),...(rec && old ? [el('span', '', st ? 'New best score' : 'New best distance')] : [])];
     say.forEach((e,i) => e.style.setProperty('--i', i));
     eS.replaceChildren(...say);
-    eT.replaceChildren(num(score));
+    eT.replaceChildren(st ? num(score) : num(distance)+' m');
     eM.hidden = !st;
     if (st) {
       const X = v => Math.min(1, Math.max(.012, Math.sqrt(v/(M.gold*1.3)))), fill = el('u'), dot = el('em', got?.k || '', ...(got ? [el('s'),el('i')] : []));
@@ -372,7 +406,7 @@ export function makeUI({towers=TOWERS}={}) {
         return e
       }), el('div', 'dt', dot))
     }
-    eR.replaceChildren(pair(num(combo), combo > first && first ? 'best combo, a new best' : 'best combo'), ...(st ? [] : [pair(laps, laps == 1 ? 'lap completed' : 'laps completed'),pair(clock(time, 0), 'on the wall')]), pair(Math.round(jump)+' m', 'longest jump'), pair(falls || 'No', falls == 1 ? 'fall' : 'falls'), ...(old && !rec ? [pair(num(old), 'best score')] : []));
+    eR.replaceChildren(pair(num(combo), combo > first && first ? 'best combo, a new best' : 'best combo'), ...(st ? [] : [pair(laps+1,'section reached'),pair(num(score),'points')]), pair(Math.round(jump)+' m', 'longest jump'), pair(falls || 'No', falls == 1 ? 'fall' : 'falls'), ...(old && !rec ? [pair(num(old)+(st?'':' m'), st?'best score':'best distance')] : []));
     eG.replaceChildren(...(st ? GOALS.map(([k,t]) => el('p', goals.includes(k) ? 'on' : '', t)) : []));
     if (got)
       setTimeout(() => {
@@ -503,11 +537,11 @@ export function makeUI({towers=TOWERS}={}) {
       f(v)
     }
   };
-  function score({score=0,sum=0,mult=0,names=[],wait=0,fuel=0,clock:c,lap}) {
+  function score({score=0,sum=0,mult=0,names=[],wait=0,fuel=0,lives,distance}) {
     // the number runs up to its value instead of jumping
     rS = score < rS ? score : score-rS < 6 ? score : rS+(score-rS)*.14;
     put1('s', Math.round(rS), v => sN.textContent = num(v));
-    put1('l', c === null ? '' : 'Lap '+lap, v => sL.textContent = v);
+    put1('l', gm == 'endless' ? 'points' : '', v => sL.textContent = v);
     put1('on', sum > 0, v => cb.classList.toggle('on', v));
     if (sum > 0) {
       put1('n', names.join('  +  '), v => cN.textContent = v);
@@ -519,13 +553,9 @@ export function makeUI({towers=TOWERS}={}) {
       bf.style.transform = `scaleX(${v/100})`;
       bf.classList.toggle('full', v > 98)
     });
-    if (c !== null) {
-      const d = Math.ceil(c*10-1e-6);
-      put1('c', d, v => {
-        tN.nodeValue = String(v/10|0);
-        tF.nodeValue = '.'+v%10
-      });
-      put1('low', c < 8, v => H.classList.toggle('low', v))
+    if (gm == 'endless') {
+      put1('d', Math.floor(distance), v => tN.nodeValue = num(v)+' m');
+      put1('hearts', lives, v => tF.nodeValue = ' '+String.fromCharCode(9829).repeat(v))
     }
   }
   let aT = null, aO = null
@@ -900,7 +930,7 @@ export function makeUI({towers=TOWERS}={}) {
   });
   addEventListener('blur', lost)
   const ui = {
-    settings,records,on,autoPause:true,dip:true,get screen() {return S},get panel() {return P},
+    get seed(){return seed},get pro(){return pro},settings,records,on,autoPause:true,dip:true,get screen() {return S},get panel() {return P},
     get gamepad() {return pad},root:UI,
     set,show,finish,score,trick,toast,setGame,knows:k => seen.has(k),get goals() {return own.stunt.goals},own,jump,hint,did,charge,hud:put,
     load(p,t) {L?.go(p, t)},ready() {return(L ? L.done() : Promise.resolve()).then(() => {

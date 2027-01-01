@@ -13,18 +13,26 @@ export const T = {
   yawLow:1.9,pop0:1.7,pop1:3.7,charge:.42,air:3.4,align:1.4,follow:.20,turn:21,flip:28,yawE:13,leanE:13,barE:12,
   crashN:17.5,hardN:7.5,sideCrash:7.5,bar:.36
 }
-// Stunt Run and Endless: higher jumps, stronger pull to the middle of the wall, softer rules. Time Run never reads these
-export const TS = {...T,pop0:1.8,pop1:3.3,crashN:21,hardN:10,home:2.4,homeV:2.8,homeMax:11,flipV:7.4,spinV:7.4,rotE:9,snapV:6.6,bad:1.0,ok:.42,fine:.2,boost:8.5,vBoost:27,drain:.34}
-const WB = .62, TAU = 2*Math.PI
-export const GRABS = ['whip','nohand','superman','table','cancan']
+// Stunt Run and the endless rides. Time Run never reads these.
+// A turn in the air gets its swing at the take-off (kickA, more with a well loaded jump) and keeps it: pulled in tight the body turns fast, opened out it turns slowly (open).
+// help = how well he brings a turn round by himself when the key is let go; home = pull towards the middle of the wall, only a little
+export const TS = {...T,pop0:1.8,pop1:3.3,crashN:20,hardN:8,home:1.4,homeV:1.9,homeMax:9.5,flipV:7.8,spinV:7.8,kickA:30,twistA:13,open:.62,help:7,snapV:6.6,bad:1.0,ok:.42,fine:.2,boost:8.5,vBoost:27,drain:.34,pump:6}
+// Pro: no help, a landing has to be met
+export const TP = {...TS,crashN:18,hardN:7,home:.9,homeV:1.4,homeMax:9,help:0,bad:.78,ok:.34,fine:.16}
+const NOLEAP = {x:0,z:0,h:0}, WB = .62, TAU = 2*Math.PI
+export const GRABS = ['whip','nohand','superman','table','cancan','nacnac','heel','cliff'], SPINS = ['barspin','tailwhip']
+// two keys together make another trick
+const trickOf = i => i.whip && i.nohand ? 'barspin' : i.whip && i.cancan ? 'tailwhip' : i.superman && i.cancan ? 'nacnac' : i.superman && i.nohand ? 'heel' : i.table && i.nohand ? 'cliff'
+  : i.superman ? 'superman' : i.nohand ? 'nohand' : i.table ? 'table' : i.cancan ? 'cancan' : 'whip'
 // where you come back after a fall: far enough before the next jump to gather speed
-const Z = n => K.zone(n)
+const Z = n => K.zone(n), spawns = () => K.ROUTE.opt.spawns || SPAWNS
 export const SPAWNS = [
   K.START,Z('sweep1').a,Z('crest').a+2,Z('T2').b+1,Z('sweep2').a+28,Z('land1').a+20,Z('ruinB').a+4,Z('T3').b+1,
   Z('skyStair').a+34,Z('land2').a+24,Z('T4').b+1,Z('loopB').a+4,Z('loopE').a+18,Z('leapLand').a+16,
   Z('avenueA').a+4,Z('avenueB').a+4,Z('T5').b+1,Z('valleyStairs').b-18,Z('land3').a+18,Z('finalStraight').a+20
 ]
 const COME = s => {
+  if (K.ROUTE.opt.spawns) return 9
   const n = (a,b) => s > a-2 && s < b+2;
   return n(Z('T4').b, Z('T4').b+3) ? 20 : n(Z('skyStair').a+30, Z('skyStair').b) ? 14 : n(Z('sweep2').a, Z('sweep2').b) ? 13 : n(Z('lakeSweep').a-20, Z('kick3').a) ? 14 : 8
 }
@@ -32,7 +40,7 @@ export function rideState() {
   return{
     x:0,y:0,z:0,h:0,pitch:0,lean:0,v:0,vx:0,vy:0,vz:0,s:0,t:0,air:0,airT:0,hgt:0,landV:0,landT:9,sf:.25,sr:.25,
     wf:0,wr:0,crank:0,pedal:0,steer:0,crouch:0,pop:0,brake:0,skid:0,rough:0,trick:0,trickId:'whip',look:0,bump:0,
-    crash:0,crashT:0,flip:0,spin:0,tuck:0,wheel:0,boost:0,mode:'menu'
+    crash:0,crashT:0,flip:0,spin:0,tuck:0,bars:0,tail:0,manual:0,wheel:0,boost:0,mode:'menu'
   }
 }
 export class Ride{
@@ -56,10 +64,11 @@ export class Ride{
     this.jump = 0
   }
   // 'time' | 'stunt' | 'endless'. course = {ramps, obst} in addition to what is built into the wall
-  setMode(m,course) {
+  setMode(m,course,pro) {
     this.mode = m;
     this.stunt = m != 'time';
-    this.T = this.stunt ? TS : T;
+    this.T = this.stunt ? pro ? TP : TS : T;
+    this.base = 0;
     this.course(course)
   }
   course(c) {
@@ -73,6 +82,8 @@ export class Ride{
     this.done = 0;
     this.run = 1;
     this.maxS = 0;
+    this.broken?.clear();
+    this.safe = K.START;
     this.reset(K.START, 0);
     this.ev('start', 1)
   }
@@ -104,9 +115,9 @@ export class Ride{
     let b = K.START;
     if (tower) {
       for (const w of K.TOWERS)
-        if (w.s1+2 <= s+.5 && w.id != 'T6') b = Math.max(b, w.s1+2)
+        if (w.s1+2 <= s+.5 && w !== K.TOWERS[K.TOWERS.length-1]) b = Math.max(b, w.s1+2)
     } else
-      for (const q of SPAWNS)
+      for (const q of spawns())
         if (q <= s-4) b = Math.max(b, q);
     this.reset(b, b == K.START ? 0 : COME(b));
     this.ev('respawn', 1)
@@ -143,7 +154,7 @@ export class Ride{
       if (Math.abs(q.s-s) > 24) continue;
       const dx = x-q.x, dz = z-q.z, f = dx*Math.sin(q.h)-dz*Math.cos(q.h), l = dx*Math.cos(q.h)+dz*Math.sin(q.h);
       if (f >= 0 && f <= q.l && Math.abs(l) <= q.w/2) {
-        const u = f/q.l, e = q.y0+q.g*f+q.rise*Math.pow(u, q.curve);
+        const u = f/q.l, e = q.y0+q.g*f+K.rampUp(q, u);
         if (e > o.y && e < y+.55) {
           o.y = o.w = e;
           o.k = 'ramp';
@@ -153,6 +164,15 @@ export class Ride{
         } else if (e > o.y+.3 && y < e-.3) o.side = q
       }
     }
+    if (K.BERMS.length && o.y > -900) {
+      const b = K.berm(s, t);
+      o.berm = b;
+      if (b > 0) {
+        o.y += b;
+        o.w += b;
+        o.plank = 1
+      }
+    } else o.berm = 0;
     for (const q of K.BRIDGES) {
       const dx = q.x1-q.x0, dz = q.z1-q.z0, n = dx*dx+dz*dz, f = ((x-q.x0)*dx+(z-q.z0)*dz)/n;
       if (f < 0 || f > 1) continue;
@@ -259,13 +279,18 @@ export class Ride{
       if (r.boost > .01) a += r.boost*T.boost*clamp((T.vBoost-r.v)/6, 0, 1);
       a -= T.drag*(i.jump ? mix(1, T.tuck, tuck) : 1)*r.v*r.v+Math.min(r.v*4, T.roll+(o.k == 's' ? T.stair+.0013*r.v*r.v : 0)+o.rough*.12)
       r.brake += ((i.brake ? 1 : 0)-r.brake)*ease(12, dt);
+      // over waves of planks: pressed down on the far side, light on the near side - that gains speed; pressed down uphill it costs some
+      if (this.stunt && tuck > .2 && o.k == 'ramp' && (o.ramp.shape == 'roll' || o.ramp.shape == 'down')) {
+        const e = gr-K.slope(r.s);
+        a += tuck*(e < -.06 ? T.pump : e > .06 ? -.45*T.pump : 0)
+      }
       const bk = r.brake*T.brake*(o.k == 's' ? .78 : 1);
       a -= Math.min(bk, r.v/dt)
       r.v = Math.max(0, r.v+a*dt);
       if (i.brake && r.v < .15) r.v = 0
       // turning: lean gives the turn; the wall's own bend helps a little, and with no key pressed the bike straightens along the wall
       const kv = K.curv(r.s), he = wrap(K.head(r.s)-r.h), lm = T.leanMax*sm(0, 5, r.v)+.12;
-      const lim = Math.min(g*Math.tan(lm), T.grip)*(o.k == 's' ? .72 : o.k == 'bridge' ? .8 : 1),
+      const lim = Math.min(g*Math.tan(lm), T.grip)*(1+.55*clamp((o.berm || 0)/.5, 0, 1))*(o.k == 's' ? .72 : o.k == 'bridge' ? .8 : 1),
         want = this.st*Math.min(lim/Math.max(r.v, 1), T.yawLow*sm(0, 2.5, r.v)*1.25)*(r.brake > .3 && r.v > 6 ? 1.12 : 1)
       let yr = want+kv*vh*T.follow*(1-.35*Math.abs(this.st));
       const fr = 1-Math.min(1, Math.abs(this.st)*1.6);
@@ -334,8 +359,8 @@ export class Ride{
       let la = this.st*T.air*(stunt ? this.J?.rot ? .1 : .7 : i.whip ? .4 : 1);
       // a quiet hand: without steering the flight bends a little towards the middle of the wall ahead
       if (Math.abs(this.st) < .3 || stunt) {
-        const k = K.LEAP, dx = r.x-k.x, dz = r.z-k.z, f = dx*Math.sin(k.h)-dz*Math.cos(k.h), l = dx*Math.cos(k.h)+dz*Math.sin(k.h), lv = r.vx*Math.cos(k.h)+r.vz*Math.sin(k.h);
-        this.big = f > 8 && f < 90 && Math.abs(l) < 9 && r.s > K.zone('edge').a && (!stunt || vh > 13);
+        const k = K.LEAP || NOLEAP, dx = r.x-k.x, dz = r.z-k.z, f = dx*Math.sin(k.h)-dz*Math.cos(k.h), l = dx*Math.cos(k.h)+dz*Math.sin(k.h), lv = r.vx*Math.cos(k.h)+r.vz*Math.sin(k.h);
+        this.big = K.LEAP && f > 8 && f < 90 && Math.abs(l) < 9 && r.s > K.zone('edge').a && (!stunt || vh > 13);
         if (this.big) la += clamp(-l*.9-lv*1.5, -3, 3);
         else if (stunt) {
           if (Math.abs(o.t) < 9) {
@@ -371,7 +396,7 @@ export class Ride{
       r.pitch += wrap(this.pt+this.pn*(1-near)-r.pitch)*ease(5.5, dt)
       const tr = i.whip || i.nohand || i.superman || i.table || i.cancan || (!stunt && Math.abs(this.st) > .6 && r.airT > .25);
       if (tr && !(near > .75)) {
-        const id = i.superman ? 'superman' : i.nohand ? 'nohand' : i.table ? 'table' : i.cancan ? 'cancan' : 'whip';
+        const id = stunt ? trickOf(i) : i.superman ? 'superman' : i.nohand ? 'nohand' : i.table ? 'table' : i.cancan ? 'cancan' : 'whip';
         if (stunt && id != r.trickId && r.trick > .1) r.trick *= Math.exp(-14*dt); else r.trickId = id
       }
       r.trick += ((tr && near < .6 ? 1 : 0)-r.trick)*ease(tr ? 7 : 10, dt);
@@ -437,13 +462,12 @@ export class Ride{
         } else this.lastStep[k] = -1
       }
     this.obst(dt)
-    if (this.mode == 'endless' && this.run == 1 && !r.crash && r.s > K.TOWERS[5].s0+10) this.lap();
     if (r.s > this.maxS) {
       for (const w of K.TOWERS)
         if (this.maxS < w.s1 && r.s >= w.s1 && w.id != 'T1') this.ev(w.id == 'T6' ? 'finish' : 'tower', 1, w.id);
       this.maxS = r.s
     }
-    if (this.run == 1 && !this.done && r.s >= K.FINISH && r.s < K.LEN && !r.air || this.run == 1 && !this.done && r.s >= K.FINISH+3) {this.done = 1}
+    if (!K.ROUTE.opt.spawns) if (this.run == 1 && !this.done && r.s >= K.FINISH && r.s < K.LEN && !r.air || this.run == 1 && !this.done && r.s >= K.FINISH+3) {this.done = 1}
     if (this.done && r.s > K.FINISH+18) {
       this.inp.brake = 1;
       this.inp.pedal = 0
@@ -452,10 +476,12 @@ export class Ride{
   lift(why,p) {
     const r = this.r;
     this.popd = why == 'pop';
+    this.load = why == 'pop' ? p : .25;
     r.air = 1;
     r.airT = 0;
     r.crouch *= .6;
     this.trk = 0;
+    this.r.bars = this.r.tail = 0;
     this.J = null;
     this.pn = 0;
     this.stick = 0;
@@ -467,19 +493,22 @@ export class Ride{
     if (!this.stunt) return;
     const r = this.r, i = this.inp, T = this.T, J = this.J || (this.J = {grabs:{},rot:0,t:0,hoops:0}), o = this.o, vh = Math.hypot(r.vx, r.vz);
     J.t = r.airT;
-    if (r.trick > .7) J.grabs[r.trickId] = (J.grabs[r.trickId] || 0)+dt;
+    if (r.trick > .7 && !SPINS.includes(r.trickId)) J.grabs[r.trickId] = (J.grabs[r.trickId] || 0)+dt;
     // time left before the ground comes
     const w = r.vy-vh*(o.y > -900 ? K.slope(r.s) : -.2), hg = o.y > -900 ? Math.max(0, r.hgt) : 9;
     const tg = this.tg = (w+Math.sqrt(w*w+2*T.g*hg))/T.g, can = J.rot || (tg > .5 && r.airT > .06);
-    r.tuck += ((Math.abs(this.wF) > 2 && tg > .22 ? 1 : 0)-r.tuck)*ease(9, dt);
+    // the swing is made while the wheels push off; later only arms and hips can add to it or take from it
+    const acc = mix(T.twistA, T.kickA*(.7+.45*this.load), sm(.34, .14, r.airT)), open = () => mix(T.open, 1, r.tuck)
     const turn = (a,vel,key,V) => {
       if (key && can) {
         J.rot = 1;
-        return vel+(key*V-vel)*ease(T.rotE, dt)
+        return vel+clamp(key*V*open()-vel, -acc*dt, acc*dt)
       }
-      // let go: the turn completes itself, or comes back when it had hardly begun
-      const to = Math.round((a+vel*.16)/TAU)*TAU, e = to-a;
-      return vel+(clamp(e*7, -T.snapV, T.snapV)-vel)*ease(14, dt)
+      if (!J.rot && Math.abs(a) < .02) return vel*Math.exp(-9*dt);
+      if (!T.help) return vel*Math.exp(-3.5*dt);
+      // let go: he opens out, looks for the ground and brings the turn round for the moment the wheels meet it, as well as he can
+      const to = Math.round((a+vel*Math.min(.3, tg))/TAU)*TAU, e = to-a, w = clamp(e/Math.max(.14, tg-.16), -T.snapV, T.snapV);
+      return vel+clamp(w-vel, -1, 1)*Math.min(Math.abs(w-vel), 8)*ease(T.help, dt)
     };
     // a key held since long before the take-off means pedalling or steering, not a trick: it has to be pressed anew
     if (J.nk === undefined) {
@@ -492,8 +521,19 @@ export class Ride{
     if (Math.abs(i.steer) < .3 || Math.sign(i.steer) != J.s0) J.sk = true;
     this.wF = turn(r.flip, this.wF, J.nk && Math.abs(i.nose) > .4 ? Math.sign(i.nose) : 0, T.flipV);
     this.wS = turn(r.spin, this.wS, J.sk && Math.abs(i.steer) > .5 ? Math.sign(i.steer) : 0, T.spinV);
+    const k0 = open();
+    r.tuck += ((J.rot && tg > .24 && (J.nk && Math.abs(i.nose) > .4 || J.sk && Math.abs(i.steer) > .5) ? 1 : 0)-r.tuck)*ease(9, dt);
+    // what swings keeps its swing: smaller means faster
+    const k1 = open()/k0;
+    this.wF *= k1;
+    this.wS *= k1;
     r.flip += this.wF*dt;
-    r.spin += this.wS*dt
+    r.spin += this.wS*dt;
+    // bars or frame go round the steering head while the keys are held; once begun, the round is finished
+    for (const [id,n,V] of [['barspin','bars',11],['tailwhip','tail',8.4]]) {
+      const on = r.trickId == id && r.trick > .45 && trickOf(i) == id && (i.whip && (i.nohand || i.cancan)), a = r[n], left = Math.ceil((a-.5)/TAU)*TAU-a;
+      if (on || left > .01 && a > .5) r[n] += Math.min(V*dt, on ? 9 : left); else if (a) r[n] = a > .5 ? a : a*Math.exp(-9*dt)
+    }
   }
   // on the ground in the stunt modes: boost and wheelie
   play(o,dt) {
@@ -505,6 +545,7 @@ export class Ride{
     if (on && r.boost < .05) this.ev('boost', 1);
     r.boost += ((on ? 1 : 0)-r.boost)*ease(on ? 9 : 5, dt);
     const w = i.wheel && r.v > 3.5 && this.legs > 0 && !i.jump;
+    r.manual = w && !i.pedal ? 1 : 0;
     this.legs = clamp(this.legs+(w ? -dt : dt*.7), 0, 3.5);
     if (i.wheel && this.legs <= 0) i.wheel = 0;
     r.wheel += ((w ? 1 : 0)-r.wheel)*ease(w ? 7 : 9, dt);
@@ -512,23 +553,17 @@ export class Ride{
     r.flip = wrap(r.flip)*Math.exp(-11*dt);
     r.spin = wrap(r.spin)*Math.exp(-11*dt);
     r.tuck *= Math.exp(-12*dt);
+    r.bars = r.tail = 0;
     this.wF = this.wS = 0
   }
-  // Endless: out of the last gate and into the first, speed and place across the wall kept
-  lap() {
-    const r = this.r, s = r.s-K.TOWERS[5].s0+K.TOWERS[0].s0+2, a = K.at(r.s, 0), b = K.at(s, r.t), d = wrap(b.h-a.h), c = Math.cos(d), q = Math.sin(d), y = r.y-K.axisY(r.s);
-    [r.vx,r.vz] = [r.vx*c-r.vz*q,r.vx*q+r.vz*c];
-    r.x = b.x;
-    r.z = b.z;
-    r.y = K.axisY(s)+y;
-    r.h += d;
-    r.s = s;
+  // the wall under the wheels has been exchanged (endless.js): forget what belonged to the old one
+  moved(s,from=s) {
+    this.base += from-s;                        // metres behind us = base + s
     this.safe = this.sf = this.sPrev = this.maxS = s;
     this.broken.clear();
     this.L = {};
     this.lastStep = [-1,-1];
-    if (this.jx) this.jx = [r.x,r.y,r.z];
-    this.ev('lap', 1)
+    if (this.jx) this.jx = [this.r.x,this.r.y,this.r.z]
   }
   touch(o) {
     const r = this.r, T = this.T,
@@ -556,7 +591,14 @@ export class Ride{
     // a clean landing on a slope keeps the speed, a hard flat one eats it
     let grade = '';
     if (this.stunt && this.J) {
-      const J = this.J, ef = wrap(r.flip), es = wrap(r.spin), e = Math.max(Math.abs(ef), Math.abs(es));
+      const J = this.J, eb = Math.max(Math.abs(wrap(r.bars)), Math.abs(wrap(r.tail)));
+      if (eb > .9) {
+        this.crash('bars', 1);
+        return
+      }
+      J.bars = Math.round(r.bars/TAU);
+      J.tails = Math.round(r.tail/TAU);
+      const ef = wrap(r.flip), es = wrap(r.spin), e = eb*.5+Math.max(Math.abs(ef), Math.abs(es));
       if (e > T.bad) {
         this.crash('landing', 1);
         return
@@ -568,7 +610,7 @@ export class Ride{
       grade = e > T.ok || r.trick > .55 ? 'sketchy' : e < T.fine && r.trick < .25 && vn < T.hardN ? 'perfect' : 'clean';
       J.grade = grade
     }
-    r.v = Math.max(0, vt)*(1-.22*sm(T.hardN, T.crashN, vn))*(this.stunt ? grade == 'sketchy' ? .82 : 1 : r.trick > .55 ? .9 : 1);
+    r.v = Math.max(0, vt)*(1-(this.stunt ? .42 : .22)*sm(T.hardN, T.crashN, vn))*(this.stunt ? grade == 'sketchy' ? .82 : 1 : r.trick > .55 ? .9 : 1);
     this.uf -= vn*.55;
     this.ur -= vn*.62;
     r.trick *= .5;

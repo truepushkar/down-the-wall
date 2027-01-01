@@ -98,9 +98,15 @@ export function fireworks({P,K,C:cam},H) {
   }
   return {
     sounds,log,shells,
+    visible(on) {
+      sky.visible = on;
+      lake.visible = fount.visible = false;
+      if (!on) sounds.length = 0
+    },
     // number of shells that follow each other quickly
     salvo(n) {salvo = Math.max(salvo, calm ? 2 : n)},
     fountains(anchors) {
+      spots.length = 0;
       for (const w of K.TOWERS)
         for (const sd of [-1,1]) {
           const a = anchors.filter(q => q[1] == sd && Math.abs(q[0]-(w.s0-6)) < 9).sort((a,b) => Math.abs(a[0]-w.s0+6)-Math.abs(b[0]-w.s0+6))[0];
@@ -128,7 +134,7 @@ export function fireworks({P,K,C:cam},H) {
         final = 1;
         this.salvo(22)
       }
-      for (const [a,n] of [[K.LEAP?.s0-30,6],[K.zone('lakeSweep').a,8],[K.zone('finalStraight').a,10]]) if (st.s > a && st.s-Math.max(.1, st.r.v)*dt*1.5 <= a && st.mode == 'play') this.salvo(n);
+      if (K.ROUTE === K.HOME) for (const [a,n] of [[K.LEAP?.s0-30,6],[K.zone('lakeSweep').a,8],[K.zone('finalStraight').a,10]]) if (st.s > a && st.s-Math.max(.1, st.r.v)*dt*1.5 <= a && st.mode == 'play') this.salvo(n);
       // never two moments of burst closer than half a second: less than three flashes a second
       while (dt > 0 && next < t+RISE) {
         plan(next, st);

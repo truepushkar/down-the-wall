@@ -341,6 +341,7 @@ export async function build({K,R,wheelMov=false}={}) {   // wheelMov: give the w
     pt[1] = (Ra[1]+Fa[1])/2;
     pt[2] = (Ra[2]+Fa[2])/2;
     rot(bm, b, pt, [0,(hF+hR)/2,0]);
+    if (r.tail) bm.multiply(abt(m1,ax,r.tail,h0));
     uB[ix('frame')].copy(bm);
     bd.matrix.copy(bm)
     set('swingarm', bm, rot(m1, th, pv));
@@ -369,7 +370,7 @@ export async function build({K,R,wheelMov=false}={}) {   // wheelMov: give the w
     m3.set(1, 0, 0, 0, 0, 1+ks*y*y, ks*y*z, -ks*c*y, 0, ks*y*z, 1+ks*z*z, -ks*c*z, 0, 0, 0, 1);
     uB[ix('spring')].multiplyMatrices(bm, m1).multiply(m3)
     // fork and wheels
-    abt(m1, ax, -(r.steer || 0), h0);
+    abt(m1, ax, -(r.steer || 0)+(r.bars || 0)-(r.tail || 0), h0);
     sm.multiplyMatrices(bm, m1);
     uB[ix('steer')].copy(sm);
     stO.matrix.copy(sm).multiply(m2.makeTranslation(h0.x, h0.y, h0.z));

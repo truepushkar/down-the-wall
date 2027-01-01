@@ -356,7 +356,7 @@ export function place(IN,log=() => {}) {
     const a = R()*6.283, b = R()*6.283, k = Math.sqrt(R())*tilt;
     leafAt('leaf', s, O.x, (y ?? O.y)+h, O.z, sc, Math.cos(a), 0, Math.sin(a), O.nx+Math.cos(b)*k, 1, O.nz+Math.sin(b)*k, r1, leafC(), clamp(h*4))
   }
-  const YARD = K.zone('yard').a, yaw_ = () => R()*6.283
+  const YARD = K.zone('yard')?.a ?? 1e9, yaw_ = () => R()*6.283
   // where the wind has gathered leaves: long bays along the parapets with clear gaps between; more on the lee side (right) and in the shelter of merlons
   const drift = (s,sd) => sm(.47, .66, vn(s*.15, sd*3+20, 31)*.60+vn(s*.52, sd*3+40, 32)*.40+(sd > 0 ? .035 : 0))
   // ================================================================ the walkway, 25 cm at a time
@@ -784,6 +784,9 @@ export function place(IN,log=() => {}) {
       for (let i = 0;i < n;i++)
         L.push([mix(a, b, (i+.15+.7*hs(i, a|0, 5))/n),hs(i, a|0, 6) < .60 ? -1 : 1,k*(.7+.6*hs(i, a|0, 7))])
     }
+    if (YARD > 1e8) {
+      for (let s = 62;s < K.LEN-62;s += 60) reg(s, Math.min(s+60, K.LEN-60), 5, .8+.3*hs(s|0, 3, 5))
+    } else {
     reg(110, 195, 6, 1);
     reg(216, 350, 8, 1);
     reg(600, 730, 5, .8);
@@ -794,6 +797,7 @@ export function place(IN,log=() => {}) {
     reg(1606, 1716, 6, .9);
     reg(1745, 1788, 4, 1.2);
     L.push([42,-1,.8], [103,1,.9], [1722,-1,1.2])
+    }
     // on the inner faces: rooted in the crack at the foot, or grown over the top from outside
     for (const[s,sd,k]of L) {
       seed(s*10, sd, 50);
@@ -820,7 +824,7 @@ export function place(IN,log=() => {}) {
       }
     }
     // outer faces: large sheets seen from the bends and from the other arm of the wall
-    for (let s = 60, i = 0;s < 1780;i++) {
+    for (let s = 60, i = 0;s < (YARD > 1e8 ? K.LEN-60 : 1780);i++) {
       seed(i, 3, 51);
       s += 11+17*R();
       const sd = R() < .5 ? -1 : 1;

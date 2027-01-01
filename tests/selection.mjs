@@ -89,14 +89,19 @@ try {
    await page.locator('#pause').getByRole('button',{name:'Main menu'}).click()
    await page.waitForFunction(()=>G.ui.screen==='menu'&&G.game==='time'&&!G.mods.props.root.visible)
    await page.waitForTimeout(700)
-   // Endless: the clock stands still in a pause and ends the ride
+   // Endless: distance stands still in a pause and the third crash ends the ride
    await page.locator('#mn').getByRole('button',{name:/^Endless/}).click()
    await page.waitForFunction(()=>G.st.mode==='play'&&G.game==='endless')
    await page.keyboard.down('w');await page.waitForTimeout(1800);await page.keyboard.up('w');await page.keyboard.press('Escape')
-   const a=await page.evaluate(()=>G.stunts.clock);await page.waitForTimeout(500);assert(a<45&&a===await page.evaluate(()=>G.stunts.clock))
+   await page.waitForFunction(()=>G.st.mode==='pause')
+   const a=await page.evaluate(()=>G.stunts.distance);await page.waitForTimeout(500);assert(a>0&&a===await page.evaluate(()=>G.stunts.distance))
    await page.waitForTimeout(300);await page.keyboard.press('Escape');await page.waitForFunction(()=>G.st.mode==='play')
-   await page.evaluate(()=>{G.stunts.clock=.3})
-   await page.waitForFunction(()=>G.ui.screen==='end',null,{timeout:12000});assert((await read())['wall.endless'+(night?'.diwali':'')])
+   for(let lives=2;lives>=0;lives--){
+     await page.evaluate(()=>{G.ride.grace=0;G.ride.crash('wall',1)})
+     assert.equal(await page.evaluate(()=>G.stunts.lives),lives)
+     if(lives)await page.waitForFunction(()=>!G.r.crash)
+   }
+   await page.waitForFunction(()=>G.ui.screen==='end',null,{timeout:12000});assert(JSON.parse((await read())['wall.distance'+(night?'.diwali':'')+'.1']).distance>=Math.floor(a))
    await page.waitForTimeout(800);await page.locator('#end').getByRole('button',{name:'Main menu'}).click()
    await page.waitForFunction(()=>G.ui.screen==='menu');await page.waitForTimeout(700)
    await page.locator('#mn').getByRole('button',{name:'Settings',exact:true}).click()
@@ -105,7 +110,7 @@ try {
    await page.locator('#settings').getByRole('button',{name:'Back',exact:true}).click()
    assert.equal((await read())[other],before[other])
    assert.deepEqual(JSON.parse((await read())[key]),{time:0,jump:0})
-   assert.equal(JSON.parse((await read())['wall.stunt'+(night?'.diwali':'')]).score,0)
+   assert.equal((await read())['wall.stunt'+(night?'.diwali':'')],undefined)
    await page.getByRole('button',{name:'Change world'}).click()
    await page.waitForURL(url)
  }

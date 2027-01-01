@@ -2,7 +2,7 @@
 
 **[Play Down the Wall](https://truepushkar.github.io/down-the-wall/)** · Made by Pushkar
 
-Choose the Great Wall at sunrise or Diwali Nights in a fictional Rajasthan hill fort. Both rides follow the same 1.74 km course down to the lake. It runs in a browser. No engine, no build step, nothing to install: plain JavaScript modules, three.js for the picture, Jolt Physics for the falls.
+Ride the Great Wall at sunrise, Diwali Nights in a fictional Rajasthan hill fort, or alternate between them in Both Worlds. Time Run and Stunt Run follow the original 1.74 km descent. Endless generates more wall as you ride. The game uses plain JavaScript modules, three.js for rendering and Jolt Physics for falls.
 
 [![The rider of Diwali Nights in the air above the lit wall](docs/showcase.jpg)](docs/showcase.mp4)
 
@@ -26,20 +26,25 @@ Then open http://localhost:5220 in Chrome or Edge on a computer. Other browsers 
 
 Choose a landscape with the mouse or use Tab and Enter. **Change world** returns to the selection screen. **Ride again** keeps the current world. Fastest time and longest jump are stored separately in this browser. The original Great Wall scores stay in place. Settings → Clear records for this world resets only the selected world.
 
-Direct links for a running local server are [Great Wall](http://localhost:5220/?world=sunrise) and [Diwali Nights](http://localhost:5220/?world=diwali). A direct link opens that world's menu.
+Direct links for a running local server are [Great Wall](http://localhost:5220/?world=sunrise) and [Diwali Nights](http://localhost:5220/?world=diwali). [Both Worlds](http://localhost:5220/?world=both) combines them. A direct link opens that world's menu.
 
-### Three games
+### Game modes
 
 | Game | What it is |
 |---|---|
 | Time Run | The wall as it is. Reach the last gate as fast as possible |
-| Stunt Run | The same way with ramps, hoops and barrels. Tricks score points; there are three medals and five goals |
-| Endless | The last gate leads back to the first. Every lap has another course. A clock runs down and tricks fill it up |
+| Stunt Run | Link tricks for medals and goals. Normal and Pro save separate scores. |
+| Endless | Ride for distance with three lives. A crash costs a life and drops your combo. Red hearts restore one life up to three. |
+| Both Worlds | Start at sunrise and alternate between the Great Wall and Diwali Nights every two sections under Endless rules. |
 
-Different tricks in one jump, and jumps linked by a short pause or a wheelie, multiply each other. A repeated trick is worth less. Let go of the key to finish a flip or spin: the bike levels out by itself when there is enough height left. A fall loses the running combo, and five seconds in Endless. Points and goals are stored for each world and do not touch the times of Time Run.
+**New route** changes your route number and starts a separate distance record. Each route is repeatable. Gaps get longer, corners tighten and boosts become less frequent. Gold posts mark your best distance. Earlier timed Endless scores stay separate.
 
-- `site/js/ride.js` has the physics of all three. `TS` holds the numbers for higher jumps, turns and boost; Time Run only reads `T`.
-- `site/js/stunts.js` counts points, combos, goals and the clock. `STUNT_MEDALS`, `CLOCK` and `GRAB` are the numbers to change for another balance.
+After a personal best, a translucent ghost replays your ride on the same course. Replays use browser storage. If storage is unavailable the ride still works.
+
+In the air, hold Q + Shift for a barspin, Q + C for a tailwhip, E + C for a nac-nac, E + Shift for a heel-clicker or F + Shift for a cliffhanger. Hold Q while coasting for a manual or pedal for a wheelie. Release a spin early so the bike finishes turning in time. Pro disables automatic alignment. Pump the downhill side of rollers with Space to gain speed.
+
+- The ride module keeps Time Run physics in T, Normal in TS and Pro in TP.
+- sections.js generates and tests the route. section_worker.js builds scenery and endless.js switches sections inside the gallery.
 - `site/js/course.js` chooses ramps and obstacles from checked places. `props.js` draws them, `props_worker.js` builds the ramps ahead of time.
 - `?game=stunt&bot=1` or `?game=endless&bot=1` lets the autopilot play. `?seed=7` gives the same Endless course every time.
 
@@ -61,6 +66,9 @@ Use Chrome and install Playwright for the optional browser tests. Run the follow
 ```
 node tests/ride.mjs
 node tests/stunts.mjs
+node tests/sections.mjs 500
+node tests/stream.mjs both
+node tests/endless.mjs both 10
 node tests/games.mjs diwali stunt
 node tests/showcase.mjs
 node tests/games.mjs sunrise endless

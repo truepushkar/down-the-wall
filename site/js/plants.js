@@ -170,8 +170,9 @@ export async function build({R,P,Q,mods={},ride}) {
   wk.terminate()
   console.log('plants placed in', d.ms+'ms on', d.bricks, 'bricks,', d.pavers, 'pavers:', d.log);
   await tick()
+  let now = null;                  // the plants of a made section (endless.js), if one is in use
   const topY = (s,sd) => {
-    const a = d.tops[sd < 0 ? 0 : 1];
+    const a = (now || d).tops[sd < 0 ? 0 : 1];
     return a[clamp(Math.floor(s/.1+.5), 0, a.length-1)]
   }
   // ================================================================ textures
@@ -193,8 +194,8 @@ export async function build({R,P,Q,mods={},ride}) {
       b.set(a);
       return b
     }
-  const tI = dat(pad(d.buf, 4096, Uint32Array), 4096, T.RGBAIntegerFormat, T.UnsignedIntType, 'RGBA32UI'),
-    tK = dat(pad(d.ck, 1024, Float32Array), 1024, T.RGBAFormat, T.FloatType)
+  const bufT = d => dat(pad(d.buf, 4096, Uint32Array), 4096, T.RGBAIntegerFormat, T.UnsignedIntType, 'RGBA32UI'), ckT = d => dat(pad(d.ck, 1024, Float32Array), 1024, T.RGBAFormat, T.FloatType),
+    tI = bufT(d), tK = ckT(d)
   const[tMc,tMn] = d.tex.map((a,i) => {
     const t = new T.DataArrayTexture(a,1024,1024,2);
     t.format = T.RGBAFormat;
@@ -301,8 +302,9 @@ export async function build({R,P,Q,mods={},ride}) {
     await tick()
   }
   // stems
-  const sm = mat({frag:SFRAG,vdecl:'in vec4 aN;',vert:'n=aN.xyz;vI=vec4(.5,.5,aN.w,0.);'}), ST = [];
-  for (const v of d.vines) {
+  const sm = mat({frag:SFRAG,vdecl:'in vec4 aN;',vert:'n=aN.xyz;vI=vec4(.5,.5,aN.w,0.);'}), HOME = [];
+  let ST = HOME;
+  const stem = (v,ST) => {
     const g = new T.BufferGeometry;
     g.setAttribute('position', new T.BufferAttribute(v.p,3));
     g.setAttribute('aN', new T.BufferAttribute(v.n,4,true));
@@ -317,7 +319,10 @@ export async function build({R,P,Q,mods={},ride}) {
     m.userData.casc = 1;
     m.visible = false;
     root.add(m);
-    ST.push({m,v});
+    ST.push({m,v})
+  }
+  for (const v of d.vines) {
+    stem(v, HOME);
     await tick()
   }
   // ================================================================ every frame
@@ -456,7 +461,45 @@ export async function build({R,P,Q,mods={},ride}) {
     }
     return{draws:a,tris:b,shadow:c,o}
   }
-  const api = {root,update,hw,topY,stat,total:d.total,k:1,mat:M,S,drawn};
+  // plants of a made section. set(q) -> what use() takes; use(null) = those of the wall that came with the game
+  const first = {tI,tK,ST:HOME,tops:d.tops,S:S.map(q => ({C:q.C,nc:q.nc,id:q.id,base:d.SP[q.n].base,c0:d.SP[q.n].c0}))};
+  const set = q => {
+    const o = {tI:bufT(q),tK:ckT(q),ST:[],tops:q.tops,S:S.map(k => {
+      const a = q.SP[k.n], nc = a.ck.length/8;
+      return{C:a.ck,nc,id:new Float64Array(nc),base:a.base,c0:a.c0}
+    })}, J = [() => {R.initTexture(o.tI)},() => {R.initTexture(o.tK)},() => {
+      const v = q.vines.pop();
+      if (v) stem(v, o.ST);
+      return q.vines.length > 0
+    }];
+    o.jobs = J;
+    o.dispose = () => {
+      o.tI.dispose();
+      o.tK.dispose();
+      for (const s of o.ST) {
+        s.m.geometry.dispose();
+        s.m.removeFromParent()
+      }
+    };
+    return o
+  }, use = o => {
+    for (const s of ST) s.m.visible = false;
+    now = o;
+    const q = o || first;
+    M.uniforms.tI.value = q.tI;
+    M.uniforms.tK.value = q.tK;
+    ST = q.ST;
+    for (const s of ST) s.m.updateMatrixWorld(true);
+    S.forEach((k,i) => {
+      const a = q.S[i];
+      k.C = a.C;
+      k.nc = a.nc;
+      k.id = a.id;
+      for (const l of k.L) if (l) l.me.material.uniforms.uBC.value.set(a.base, a.c0)
+    });
+    last.y = -1e5
+  };
+  const api = {root,set,use,trees:d.trees,update,hw,topY,stat,total:d.total,k:1,mat:M,S,drawn};
   still(root);
   console.log('plants', d.total, 'lost '+d.lost, ((d.buf.byteLength)/1e6).toFixed(1)+'MB', meshes.length, 'draws at most,', ST.length, 'stem meshes; waited', Math.round(t1-t0)+'ms, built in', Math.round(performance.now()-t1)+'ms', JSON.stringify(stat));
   return api

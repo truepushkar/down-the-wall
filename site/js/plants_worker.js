@@ -41,6 +41,7 @@ onmessage = async e => {
     l = q
   });
   o.tex = await tex;
+  o.trees = trees;
   o.log = L.join(', ')+(trees ? '' : ', no trees');
   o.ms = Math.round(performance.now()-t)
   postMessage(o, [
