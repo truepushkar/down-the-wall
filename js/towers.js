@@ -49,6 +49,8 @@ export async function build(ctx) {
   const[M,{J}] = await Promise.all([masonry(),next()])
   const X = await materials(ctx, M, J), MT = m => X[m] || M[m](), shadowM = mat({side:T.DoubleSide});
   shadowM.visible = false
+  // the gates of the made sections (endless.js) are two copies of one tower, set up wherever they are needed
+  const DUP = 'T2', TWIN = {1:[],s:null}, PAIR = [];
   const TW = {},
     add = (id,x,y,z,h) => {
       const D = J.T[id];
@@ -81,6 +83,7 @@ export async function build(ctx) {
     for (const m in g) {
       const G1 = g[m];
       tris[l] += G1.b/3;
+      if (id == DUP && l) TWIN[1].push([geom(G1, sp),MT(m),m4]);
       if (l && m != 'leaf') {
         const c = sp.center.clone().applyMatrix4(m4).applyMatrix4(t.root.matrix);
         (FL[m] || (FL[m] = [])).push({G:G1,M:new T.Matrix4().multiplyMatrices(t.root.matrix, m4),p:{get visible() {return G.visible},x:c.x,y:c.y,z:c.z,r:sp.radius*D.q,R:[0,G1.b]}});
@@ -105,7 +108,8 @@ export async function build(ctx) {
       me.matrixAutoUpdate = false;
       me.matrix.copy(m4);
       me.userData.casc = 7;
-      t.root.add(me)
+      t.root.add(me);
+      if (id == DUP) TWIN.s = [q,shadowM,m4]
     }
     G.visible = l == 1;
     t.root.add(G);
@@ -222,8 +226,51 @@ export async function build(ctx) {
   const L = await life({...ctx,root,TW,J,X,M,tick}), collide = L.collide
   const inv = new Map;
   for (const id in TW) inv.set(id, TW[id].root.matrixWorld.clone().invert())
+  const twin = (L,casc) => {
+    const g = new T.Group;
+    g.matrixAutoUpdate = false;
+    for (const [a,b,c] of L) {
+      const q = new T.Mesh(a,b);
+      q.matrixAutoUpdate = false;
+      q.matrix.copy(c);
+      if (casc) q.userData.casc = casc; else q.userData.noShadow = true;
+      g.add(q)
+    }
+    return g
+  }
+  const stand = L => {
+    if (L && !PAIR.length)
+      for (let i = 0;i < 2;i++) {
+        const g = new T.Group;
+        g.matrixAutoUpdate = false;
+        g.add(twin(TWIN[1]), twin([TWIN.s], 7));
+        ctx.S.add(g);
+        PAIR.push({g,c:V3()})
+      }
+    PAIR.forEach((p,i) => {
+      p.g.visible = !!L;
+      if (!L) return;
+      const q = L[i];
+      p.c.set(q.x, q.y, q.z);
+      p.g.matrix.makeRotationY(-q.h).setPosition(q.x, q.y, q.z);
+      p.g.updateMatrixWorld(true)
+    })
+  }, pairs = c => {
+    const n = TW[DUP].lod[0];
+    for (const p of PAIR) {
+      if (!p.g.visible) continue;
+      if (n && !p.n) {
+        p.n = twin(n.children.map(o => [o.geometry,o.material,o.matrix]));
+        p.g.add(p.n);
+        p.g.updateMatrixWorld(true)
+      }
+      const d = Math.hypot(c.x-p.c.x, c.z-p.c.z)-9;
+      if (p.n) p.n.visible = d < X.uNr.value.z+BAND;
+      p.g.children[0].visible = !p.n || d > X.uNr.value.z-BAND-26
+    }
+  }
   return{
-    root,TW,collide,get late() {return more},
+    root,TW,collide,stand,get late() {return more},
     update(t,dt,st) {
       const c = st.cam, NR = NEAR*(st.q == 'low' ? .5 : st.q == 'tiny' ? .3 : 1), uf = X.uNr.value;
       if (!more && window.READY) more = late();
@@ -251,7 +298,8 @@ export async function build(ctx) {
         w.ly = v.y;
         w.lz = v.z
       }
-      L.update(t, dt, st)
+      pairs(c);
+      if (root.visible) L.update(t, dt, st)
     }
   }
 }

@@ -47,7 +47,7 @@ function lamps(root,K,P,material,anchors) {
   P.fx.add(pool)
   // the two rows beside the rider, five points each, become lines of light in core.js. They stand a little inside the wall, so that its face is lit too
   const rows = [lights.filter(l => l.side < 0),lights.filter(l => l.side > 0)], OFF = [-9,-1.5,5,14,30], POW = [.6,1.15,1.15,.95,.4];
-  return s => {
+  const light = s => {
     for (let k = 0;k < 2;k++) {
       const row = rows[k];
       for (let i = 0;i < 5;i++) {
@@ -68,6 +68,8 @@ function lamps(root,K,P,material,anchors) {
       }
     }
   }
+  light.pool = pool;
+  return light
 }
 export async function build(ctx) {
   const {K,P,mods} = ctx, root = new T.Group(), stone = await fortMat(), H = mods.terrain?.height || K.terrain, gates = [];
@@ -94,19 +96,59 @@ export async function build(ctx) {
     frag:`if(vI.x>.5){float h=sat(vO.y/.19);alb=vec3(0.);emi=mix(vec3(9.,4.3,1.5),vec3(15.,6.6,1.5),smoothstep(.05,.4,h))*mix(1.,.45,smoothstep(.6,1.,h));}
  else{alb=vec3(.36,.13,.055);ro=.85;emi=vec3(1.,.42,.12)*alb*.5*smoothstep(.02,.07,vO.y);}`
   })
+  // the gates of the made sections (endless.js): two copies of one of them
+  const pair = [];
+  const stand = L => {
+    if (L && !pair.length)
+      for (let i = 0;i < 2;i++) {
+        const g = gates[1].g.clone();
+        ctx.S.add(g);
+        pair.push({g,p:new T.Vector3})
+      }
+    pair.forEach((q,i) => {
+      q.g.visible = !!L;
+      if (!L) return;
+      q.p.set(L[i].x, L[i].y, L[i].z);
+      q.g.position.copy(q.p);
+      q.g.rotation.y = -L[i].h;
+      q.g.updateMatrixWorld(true)
+    })
+  }
   const show = fireworks(ctx, H);
-  let illuminate
+  let illuminate, baseLight, group, original
   return {
-    root,show,
+    root,show,stand,
     mountLights(anchors) {
-      illuminate = lamps(root, K, P, oil, anchors);
+      original = anchors;
+      // Both Worlds has no permanent lamps, but needs one hidden instance at
+      // boot so the renderer can prepare the same programs as Diwali.
+      const warm = anchors.length ? anchors : [[0,1,0,-1000,0]];
+      baseLight = illuminate = lamps(root, K, P, oil, warm);
       show.fountains(anchors)
+    },
+    section(n,anchors) {
+      if (group) {
+        group.removeFromParent();
+        for (const o of group.children) {o.dispose(); o.geometry.dispose()}
+        illuminate.pool.removeFromParent();
+        illuminate.pool.geometry.dispose();
+        illuminate.pool.material.dispose();
+        group = null
+      }
+      if (baseLight) baseLight.pool.visible = !!original.length && !anchors;
+      illuminate = baseLight;
+      if (anchors) {
+        group = new T.Group;
+        ctx.S.add(group);
+        illuminate = lamps(group,K,P,oil,anchors)
+      }
+      show.fountains(anchors || original || [])
     },
     event:(n,f,d,r) => show.event(n, f, d, r),
     update(t,dt,st) {
       illuminate?.(st.s+1.6);
       const far = P.lite > 1 ? 70 : 125;
-      for (const {g,p} of gates) {
+      for (const {g,p} of [...gates,...pair]) {
         const near = Math.hypot(st.cam.x-p.x, st.cam.z-p.z) < far;
         g.children[0].visible = near;
         g.children[1].visible = !near

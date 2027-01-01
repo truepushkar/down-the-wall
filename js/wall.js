@@ -28,7 +28,7 @@ const hand = () => new Worker(new URL('./wall_worker.js',import.meta.url),{type:
       w.terminate();
       no(new Error('wall worker '+e.message))
     };
-    w.postMessage({...q,festival:document.documentElement.dataset.world === "diwali"})
+    w.postMessage({...q,festival:K.HOME.opt.festival,obstacles:K.HOME.OBST})
   })
 const live = o => o && typeof o == 'object' ? o.$ ? new Float32Array(o.$) : (Object.keys(o).forEach(k => o[k] = live(o[k])),o) : o
 let PRE = null;
@@ -82,20 +82,9 @@ export async function build({mods={},Q}) {
   })
   const[M,d] = await Promise.all([wallMats(),job]);
   console.log('wall laid in', d.ms+'ms')
-  {
-    const a = new Float32Array(256*2*4);
-    d.DR.forEach((l,j) => {
-      for (const c in l) {
-        const q = l[c];
-        if (q && c < 256) a.set([q[0],q[1],q[2],1], (j*256+ +c)*4)
-      }
-    });
-    const t = new T.DataTexture(a,256,2,T.RGBAFormat,T.FloatType);
-    t.needsUpdate = true;
-    M.face.uniforms.tDr.value = t;
-    M.face.userData.depth.uniforms.tDr.value = t
-  }
   const hi = brickMesh(3, 2), lo = brickMesh(1, 1, true), HI = [hi,hi,brickMesh(6, 2, false, true)], LO = [lo,lo,brickMesh(1, 1, true, true)]
+  // everything that is drawn of one wall: the one that came with the game, or one made section
+  const make = async(d,root,tk,own) => {
   const NCH = d.org.length, ch = [], gr = [],
     mesh = (g,m,o,casc,name) => {
       const q = new T.Mesh(g,m);
@@ -139,7 +128,7 @@ export async function build({mods={},Q}) {
     await tk()
   }
   // shells: all of them in one set of buffers, one draw per material (multi.js). A piece = the keys of one shell that are shown together
-  const ALL = [...d.shells,...d.wood,...d.far,...d.arms], O0 = d.org[NCH>>1], KO = k => 'bsprgdwoca'.indexOf(k[0]);
+  const ALL = [...d.shells,...d.wood,...d.far,...d.arms,...d.gal], O0 = d.org[NCH>>1], KO = k => 'bsprgdwocail'.indexOf(k[0]);
   let nv = 0, ni = 0;
   for (const s of ALL) {
     nv += s.p.length/3;
@@ -211,6 +200,15 @@ export async function build({mods={},Q}) {
       const m = piece(s, [k], WM[k]);
       if (m) WOOD.push({m,c:V3(...s.o),r:k == 'o' ? 90 : 420})
     }
+  const GA = [];
+  if (d.gal.length) {
+    const vault = bt(M.vault, 0, 'wall_vault'), lamp = bt(M.lamp, 0, 'wall_lamp');
+    for (const s of d.gal)
+      for (const [k,b] of [['b',FC],['i',vault],['l',lamp]]) {
+        const m = piece(s, [k], b);
+        if (m) GA.push({m,c:V3(...s.o),r:k == 'b' ? 1500 : 120})
+      }
+  }
   const FAR = d.far.map((s,i) => ({m:piece(s, ['a'], FF),g:gr.slice(i*5, i*5+5)}));
   for (const s of d.arms) piece(s, ['a'], FF).visible = true
   let tick6 = 0, N0 = 11, N1 = 48;
@@ -222,6 +220,7 @@ export async function build({mods={},Q}) {
     N0 = st.q == 'tiny' ? 0 : 11*ql;
     N1 = 48*ql;
     for (const w of WOOD) show(w.m, dist(w, p) < w.r);
+    for (const w of GA) show(w.m, dist(w, p) < w.r);
     for (const f of FAR) {
       let v = true;
       for (const o of f.g)
@@ -266,6 +265,69 @@ export async function build({mods={},Q}) {
     for (const q of k.in)
       if (q && q.userData.casc) q.userData.casc = 0
   update(0, 0, {cam:V3(...d.org[0])})
+  return{update,meshes:[...ch.flatMap(k => k.in.filter(Boolean)),...BT],attrs:own && [...Object.values(BA),BI]}
+  }
+  const drains = d => {
+    const a = new Float32Array(256*2*4);
+    d.DR.forEach((l,j) => {
+      for (const c in l) {
+        const q = l[c];
+        if (q && c < 256) a.set([q[0],q[1],q[2],1], (j*256+ +c)*4)
+      }
+    });
+    const t = new T.DataTexture(a,256,2,T.RGBAFormat,T.FloatType);
+    t.needsUpdate = true;
+    return t
+  }, drain = t => {
+    M.face.uniforms.tDr.value = t;
+    M.face.userData.depth.uniforms.tDr.value = t
+  }
+  const t0 = drains(d), first = await make(d, root, tk), shared = new Set([hi,lo,HI[2],LO[2]].flatMap(b => Object.values(b.at)));
+  drain(t0)
+  let now = first;
   still(root);
-  return{root,update,wood:{w:M.wood,o:M.rope,c:M.cloth},lamps:d.lamps,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
+  // one piece of the gallery stands ready from the start, unseen: its shaders are built while the game loads
+  {
+    const g = new T.PlaneGeometry(1,1);
+    g.setAttribute('aC', new T.BufferAttribute(new Float32Array(16),4));
+    g.setAttribute('aT', new T.BufferAttribute(new Float32Array(4),1));
+    for (const m of [M.vault,M.lamp]) {
+      const q = new T.Mesh(g,m);
+      q.visible = false;
+      q.userData.noShadow = true;
+      root.add(q)
+    }
+  }
+  // a made section: laid out in small steps, unseen, until use() puts it in the place of the wall before
+  const section = async(d,R) => {
+    const g = still(new T.Group), t = drains(d), q = await make(d, g, ticker(3), true);
+    g.name = 'wall_section';
+    g.visible = false;
+    for (const m of q.meshes) {
+      const o = m.userData.G ? m.userData.G[0].attributes : null;
+      if (o) for (const k of ['iA','iQ','iB','aC','iD']) q.attrs.push(o[k])
+    }
+    return{
+      root:g,meshes:q.meshes,attrs:q.attrs,lamps:d.lamps,update:q.update,drains:t,
+      dispose() {
+        for (const a of q.attrs) R.attrs.remove(a);
+        for (const m of q.meshes)
+          for (const o of m.userData.G || [m.geometry]) {
+            for (const k in o.attributes) if (shared.has(o.attributes[k])) o.deleteAttribute(k);
+            if (m.userData.G) o.setIndex(null);
+            o.dispose()
+          }
+        t.dispose();
+        g.removeFromParent()
+      }
+    }
+  }
+  const use = s => {
+    if (now !== first) now.root.visible = false;
+    now = s || first;
+    root.visible = !s;
+    if (s) s.root.visible = true;
+    drain(s ? s.drains : t0)
+  }
+  return{root,section,use,update:(...a) => now.update(...a),wood:{w:M.wood,o:M.rope,c:M.cloth},lamps:d.lamps,arms:AJ.map(a => a.p),stats:{tris:[hi.tris,lo.tris,HI[2].tris,LO[2].tris]}}
 }

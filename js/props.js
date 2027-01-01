@@ -90,17 +90,12 @@ function chevron() {
   const s = new T.Shape([[-1,-.42],[0,.18],[1,-.42],[1,-.12],[0,.48],[-1,-.12]].map(p => new T.Vector2(...p)));
   return new Kit().add(new T.ShapeGeometry(s), '#ffe9b8', {glow:NIGHT ? .9 : .3,ro:.8,m:M4(0, 0, 0, -Math.PI/2)}).out()
 }
-function clock() {
-  const k = new Kit, o = {spin:1,ro:.3};
-  k.add(new T.TorusGeometry(.40, .055, 8, 40), '#ffc23a', {...o,glow:NIGHT ? 2.6 : 1.3});
-  k.add(new T.CircleGeometry(.36, 32), '#fff3d6', {...o,glow:.7,m:M4(0, 0, .015)});
-  k.add(new T.CircleGeometry(.36, 32), '#fff3d6', {...o,glow:.7,m:M4(0, 0, -.015, 0, Math.PI, 0)});
-  for (const e of[-1,1]) {
-    k.add(new T.BoxGeometry(.045, .27, .02), '#7a1410', {...o,m:M4(0, .11, .03*e)});
-    k.add(new T.BoxGeometry(.20, .045, .02), '#7a1410', {...o,m:M4(.08*e, 0, .03*e)})
-  }
-  k.add(new T.CylinderGeometry(.05, .05, .09, 8), '#ffc23a', {...o,glow:1.3,m:M4(0, .49, 0)});
-  return k.out()
+function heart() {
+  const s = new T.Shape();
+  s.moveTo(0,-.4);
+  s.bezierCurveTo(-.95,.22,-.3,.66,0,.28);
+  s.bezierCurveTo(.3,.66,.95,.22,0,-.4);
+  return new Kit().add(new T.ExtrudeGeometry(s,{depth:.09,bevelThickness:.025,bevelSize:.025}).translate(0,0,-.045),'#ff244a',{spin:1,ro:.35,glow:2}).out()
 }
 function bolt() {
   const s = new T.Shape([[.10,.52],[-.27,-.06],[-.03,-.06],[-.12,-.52],[.28,.10],[.04,.10]].map(p => new T.Vector2(...p)));
@@ -142,7 +137,7 @@ export async function build({mods,ride,S}) {
     };
     return o
   }
-  const I = {hoop:inst(hoop(), 20, 3),pole:inst(pole(), 40, 3),pots:inst(jars(), 10, 3),block:inst(barrel(), 18, 3),lamp:inst(lamp(), 100, 3),chev:inst(chevron(), 180, 0),clock:inst(clock(), 10, 1),boost:inst(bolt(), 10, 1)}
+  const I = {hoop:inst(hoop(), 20, 3),pole:inst(pole(), 40, 3),pots:inst(jars(), 10, 3),block:inst(barrel(), 18, 3),lamp:inst(lamp(), 100, 3),chev:inst(chevron(), 180, 0),life:inst(heart(), 10, 1),boost:inst(bolt(), 10, 1)}
   // broken jars
   const NS = 48, shard = inst(new Kit().add(new T.TetrahedronGeometry(.07), CLAY, {ro:.8}).out(), NS, 1), SH = Array.from({length:NS}, () => ({p:V3(),v:V3(),w:V3(),e:new T.Euler,t:9,y:0}));
   let sn = 0, live = 0
@@ -177,19 +172,20 @@ export async function build({mods,ride,S}) {
     console.warn('ramps', e.message);
     wake.splice(0).forEach(f => f())
   }
-  // asks for the ramps of a layout ahead of time
+  // Only the fixed Stunt Run needs these meshes. Generated sections bring their own timber.
   const prepare = c => {
     const L = wood ? c.ramps.map(q => q.key).filter(k => !have.has(k) && !ask.has(k)) : [];
     if (!L.length && !ask.size) return Promise.resolve();
     L.forEach(k => ask.add(k));
     return new Promise(f => {
       wake.push(f);
-      W.postMessage(L)
+      W.postMessage(c.ramps.filter(q=>L.includes(q.key)))
     })
   }
   const items = new Map
   function show(c) {
     cur = c;
+    gone.length = 0;
     for (const k in I) I[k].reset();
     items.clear();
     for (const g of have.values()) g.on = 0;
@@ -204,8 +200,9 @@ export async function build({mods,ride,S}) {
           have.delete(k)
         }
       }
-      for (const q of c.ramps) {
-        const f = Math.sin(q.h), e = -Math.cos(q.h), rx = Math.cos(q.h), rz = Math.sin(q.h), Y = u => q.y0+q.g*q.l*u+q.rise*Math.pow(u, q.curve), at = (u,t) => [q.x+f*q.l*u+rx*t,Y(u),q.z+e*q.l*u+rz*t];
+      for (const q of c.marks || c.ramps) {
+        if (q.shape || q.curve < .5) continue;
+        const f = Math.sin(q.h), e = -Math.cos(q.h), rx = Math.cos(q.h), rz = Math.sin(q.h), Y = u => q.y0+q.g*q.l*u+K.rampUp(q, u), at = (u,t) => [q.x+f*q.l*u+rx*t,Y(u),q.z+e*q.l*u+rz*t];
         for (const sd of[-1,1]) {
           const a = at(.97, sd*(q.w/2+.06));
           I.lamp.put(a[0], a[1]-.05, a[2]);

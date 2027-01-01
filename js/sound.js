@@ -494,13 +494,13 @@ export function makeSound(K,o={}) {
       return null
     },
     UW = {q:null,f:0}
-  const river = K.zone('gap3'), lakeS = K.zone('land3').b, P0 = {}, FAR = o.birds ?? 1
+  const river = K.HOME.zone('gap3'), lakeS = K.HOME.zone('land3').b, P0 = {}, FAR = o.birds ?? 1
   function update(dt,st) {
     if (!g || dt <= 0) return;
     const t = now(), r = st.r, s = st.s || 0, menu = st.mode == 'menu' || !r;
     S.T += dt;
     S.mode = st.mode;
-    g.score?.update(go && !paused && st.mode === 'play')
+    g.score?.update((o.music?.() ?? true) && go && !paused && st.mode === 'play')
     S.dt = dt;
     const play_ = !menu && !paused && st.mode != 'pause', v = play_ ? r.v : 0, air = play_ ? r.air : 0, crash = play_ ? r.crash : 0, cam = st.cam;
     S.r = r
@@ -566,9 +566,9 @@ export function makeSound(K,o={}) {
     lv('mount2', -37+6*gust(S.T*.7+40)+3*high+mv, .3, .83, 1500);
     lv('leaves', -40+10*gust(S.T-1.4)+4*ru+mv, .2, mix(.92, 1.1, G), 5200+4200*G);
     set(g.L.leaves.P.pan, .55*Math.sin(S.T*.23), .3)
-    const dy = cam.y-K.LAKE, dr = Math.hypot(s-(river.a+river.b)/2, dy);
+    const dy = cam.y-K.LAKE, dr = K.ROUTE !== K.HOME ? 1e3 : Math.hypot(s-(river.a+river.b)/2, dy);
     lv('brook', dr < 170 ? -24-17*Math.log10(Math.max(1, dr/22)) : -99, .2, 1, clamp(9500*30/dr, 900, 9500));
-    const dl = Math.max(0, lakeS+40-s);
+    const dl = K.ROUTE !== K.HOME ? 1e3 : Math.max(0, lakeS+40-s);
     lv('lap', dl < 240 ? -29-dl*.075+(st.mode == 'end' ? 3 : 0) : -99, .3, 1, clamp(8000-dl*28, 900, 8000))
     let fl = 1e9, fs = 0;
     for (const q of K.TOWERS) {
@@ -588,7 +588,7 @@ export function makeSound(K,o={}) {
       }
       if (t > S.chimeT) {
         S.chimeT = t+rr(4, 9)/(.6+G);
-        const d = Math.min(Math.abs(s-K.TOWERS[4].sm), Math.abs(s-K.FINISH));
+        const d = K.ROUTE !== K.HOME ? 1e3 : Math.min(Math.abs(s-K.TOWERS[4].sm), Math.abs(s-K.FINISH));
         if (d < 45 && !w && v < 10)
           play(one('chime', 2), 'amb', -25-d*.15, {p:rr(-.5, .5),r:rr(.95, 1.06)})
       }
@@ -858,6 +858,11 @@ export function makeSound(K,o={}) {
     if (!g || paused && n != 'start' && n != 'respawn') return;
     const r = S.r || P0, v = r.v || 0, off1 = S.ps != null && !r.air && r.s !== undefined ? clamp((r.s-S.ps)/Math.max(v, 1), 0, .05) : 0,
       t = S.tn+off1+.0005, V18 = Math.log10(Math.max(v, 2)/18), pn = clamp((r.t || 0)*.12, -.3, .3)
+    if (n == 's_pickup' || n == 's_hoop') {
+      ui('click',.65);
+      return
+    }
+    if (n == 's_over') {ui('back'); return}
     if (n == 'step') { // a wheel meets the edge of a tread. Slowly it drops from edge to edge; fast it flies over some and slams into others: the longer the hop, the harder the blow
       const k = d ? 1 : 0;
       if (t < S.hop[k]) {

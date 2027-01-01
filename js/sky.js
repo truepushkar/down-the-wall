@@ -1,6 +1,6 @@
 // Atmosphere, morning clouds and the sun above the wall
 import * as T from 'three'
-import {U,V3,NIGHT} from './core.js'
+import {U,V3,NIGHT,BOTH} from './core.js'
 const val = v => ({value:v})
 // the sky itself is made in daylight, env() in core.js turns it into night
 const SA = NIGHT ? 'sunRaw' : 'sunAt'
@@ -51,7 +51,7 @@ export function makeSky(P,dep,fmat,n) {
  else{float H=uCl.x+.4,tc=-(RG+h)*d.y+sqrt((RG+h)*(RG+h)*d.y*d.y+(H-h)*(2.*RG+h+H));vec2 k=uCamW.xz*.001+d.xz*tc;float c=smoothstep(.18,.75,cover(k,1.5))*smoothstep(90.,30.,tc);float mu=dot(d,uSunD);L=mix(L,${SA}(3000.)*(.28+.9*pow(sat(mu),6.))+msAt(3.,uSunD.y)*uE*PI*.8,c*.7);L+=${SA}(h*1000.)*PI*.0*mu;}
  o0=vec4(L,1.);}`, uni)
   // at night only the distance is asked for: night.js draws the stars
-  const m = NIGHT ? fmat('void main(){o0=vec4(0.);o1=vec4(1.);o2=vec4(3000.,1.,-1.,1.);}', {...P.D,...G,uCW:uni.uCW}, 3) : fmat(dep+SKY+`uniform float uCW;   // how finely the clouds are walked through
+  const m = NIGHT && !BOTH ? fmat('void main(){o0=vec4(0.);o1=vec4(1.);o2=vec4(3000.,1.,-1.,1.);}', {...P.D,...G,uCW:uni.uCW}, 3) : fmat(dep+SKY+`uniform float uCW;   // how finely the clouds are walked through
 float hg(float m,float g){return .0795775*(1.-g*g)/pow(1.+g*g-2.*g*m,1.5);}
 void main(){{ivec2 b=ivec2(gl_FragCoord.xy)*2-2,mx=textureSize(tV,0)-1;bool sk=false;for(int y=0;y<6&&!sk;y++)for(int x=0;x<6;x++)if(texelFetch(tV,clamp(b+ivec2(x,y),ivec2(0),mx),0).b<=0.){sk=true;break;}if(!sk){o0=vec4(0.);o1=vec4(1.);o2=vec4(3000.,1.,-1.,1.);return;}}vec3 d=ray(vU);float h=max(uAlt,1.)*.001;vec3 q=hits(h,d),L=vec3(0.),Tr=vec3(1.);float t=q.x>0.?q.x:q.z,j=ign(gl_FragCoord.xy);float ct=1.,cd=-1.;vec3 CL=vec3(0.);vec2 ck=uCamW.xz*.001;
  // ---- clouds: shell between uCl.x and uCl.y

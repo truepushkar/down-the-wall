@@ -111,11 +111,11 @@ if(cl>0.){t.xy=mix(t.xy,texture(tRf,vU).xy*2.-1.004,clamp(vK.z,0.,1.));t.z=sqrt(
  float d=dn*f2,k=kn*f2;vec2 u=w*2.*PI/.0021;t.xy+=d*.12*vec2(cos(u.x+u.y),cos(u.x+u.y)*.6)+k*.26*vec2(cos(u.x)*sin(u.y),sin(u.x)*cos(u.y));alb*=1.-(d*.4+k)*.10*(.5-.5*sin(u.x+u.y*(.5+.5*dn)));
  float e=pow(1.-nv,3.);alb*=1.+cl*e*mix(.50,.16,dn);tr=alb*cl*(ny*.16+.03);}
 N=tnorm(N,vP,vU,normalize(t));ao=m.r*(1.-.75*vK.y);cc=smoothstep(.25,.45,m.b)*(1.-smoothstep(.55,.75,m.b));met=smoothstep(.70,.92,m.b);if(!gl_FrontFacing){ao*=.5;tr*=.3;alb=vec3(.060,.056,.052);ro=.9;cc=0.;met=0.;}`
-export async function build({K,P,Q,R}={}) {
+export async function build({K,P,Q,R,festive=NIGHT}={}) {
   // Diwali: painted clothes of his own, a turban and garlands (safa.js)
-  const SA = NIGHT ? await import('./safa.js') : null, g = await glb('assets/rider/rider.glb'),
+  const SA = festive ? await import('./safa.js') : null, g = await glb('assets/rider/rider.glb'),
     [tc,tn,tm,tf] = await Promise.all([
-      image(NIGHT ? 'assets/rider/rider_c_diwali.webp' : 'assets/rider/rider_c.webp', true),image('assets/rider/rider_n.webp', false),
+      image(festive ? 'assets/rider/rider_c_diwali.webp' : 'assets/rider/rider_c.webp', true),image('assets/rider/rider_n.webp', false),
       image('assets/rider/rider_m.webp', false),image('assets/rider/rider_f.webp', false)
     ])
   let bk;
@@ -645,7 +645,7 @@ export async function build({K,P,Q,R}={}) {
       if (abs(l) > .03) st.wd = l > 0 ? 1 : -1
     }
     for (const n of['whip','nohand','superman','table','cancan','flip']) {
-      const g = n == 'flip' && r.tuck ? r.tuck*(1-tk*.6) : id == n ? tk : 0;
+      const g = n == 'flip' && r.tuck ? r.tuck*(1-tk*.6) : id == n || n == 'nohand' && ['barspin','cliff'].includes(id) || n == 'cancan' && id == 'nacnac' ? tk : 0;
       z[n].to(g, g < z[n].x-.02 ? (n == 'superman' ? 11 : 14) : n == 'superman' ? 8.5 : n == 'nohand' ? 9.5 : 12, dt)
     }
     // the bike hammers over the stones, the man does not: his hips follow a slow copy (lp) of the height of the frame, arms and legs take the rest. dy, dp = how far the drawn bike is off the smooth line of the ride
@@ -690,6 +690,7 @@ export async function build({K,P,Q,R}={}) {
     z.pkR.to(-(z.lean.v || 0)*.035, 14, dt, .35)
   }
   function solve(r,dt) {
+    const id = r.trickId, tk = r.air ? r.trick || 0 : 0;
     const z = Z0, t = st.t, ln = z.lean.x, al = abs(ln), cr = z.crouch.x, pop = z.pop.x, air = cl(z.air.x, 0, 1),
       ped = ss(.25, .8, z.ped.x)*(1-air), bk_ = z.brk.x, ro = z.rough.x, pit = -z.pit.x,
       wh = cl(z.whip.x, 0, 1.05)*(.965+.05*sin(t*2.6)+.02*sin(t*4.3)), nh = cl(z.nohand.x, 0, 1.05),
@@ -697,6 +698,8 @@ export async function build({K,P,Q,R}={}) {
       stp = ss(.20, .46, pit)*(1-air)*(1-ped), bb = bk_*(1-ped)*(1-air)
     // ---- bike inside root
     const ck = st.cr, sw = ped*cos(ck), rock = -ped*mix(.170, .070, ss(3, 12, v))*cos(ck);
+    br.bars = r.bars;
+    br.tail = r.tail;
     br.sf = r.sf;
     br.sr = r.sr;
     br.wf = r.wf;
@@ -738,10 +741,13 @@ export async function build({K,P,Q,R}={}) {
       v3.set(0, .1165, .112).applyQuaternion(q2);
       o.fq.copy(q2).multiply(rx(qb, -PI/2));
       o.foot.copy(v1).add(v3)
+      if (id == 'heel') o.foot.lerp(v3.set(m*.055,1.22,-.55),tk);
+      if (id == 'cliff') o.foot.lerp(v3.set(m*.18,.96,-.42),tk);
+      if (r.tail) o.foot.lerp(v3.set(m*.44,.94,.27),min(1,abs(sin(r.tail*.5))*4));
       // can-can: one leg over the frame to the other side
       if (cc > .001 && m == (st.wd > 0 ? 1 : -1)) {
         const k = ss(0, 1, cc);
-        v3.set(-m*.50, .98+.03*sin(t*2.6)+oBk.y, -.06);
+        v3.set(-m*.50, .98+.03*sin(t*2.6)+oBk.y, id == 'nacnac' ? .85 : -.06);
         o.foot.lerp(v3, k);
         o.foot.y += sin(PI*cl(k, 0, 1))*.30;
         eul(q2, -18, -m*30, 0).multiply(rx(qb, -PI/2));
@@ -1152,6 +1158,7 @@ export async function build({K,P,Q,R}={}) {
   const PM = {air:'jump',corner:'cornerR',whip:'whipR'}, qp = Q?.get?.('pose');
   let dm = PM[qp] || (DEMO[qp] ? qp : 'coast'), dt0 = 0;
   const api = {
+    resetMotion(){fresh = 1},
     root,mesh,bones,bike:bk,pose,ragdollInfo,applyRagdoll,endRagdoll,demo,moving:[...mv,bk.root],parts,S,O,F,ix,
     state:Z0,st,info:{triangles:G.index.count/3,bones:NB},setDemo(n) {
       dm = n;

@@ -6,7 +6,8 @@ export const V3 = (x=0,y=0,z=0) => new T.Vector3(x,y,z)
 export const SUN = V3(...SUNV).normalize()
 export const SX = new T.Vector3().crossVectors(V3(0, 1, 0), SUN).normalize(), SY = new T.Vector3().crossVectors(SUN, SX)
 // The Diwali world is chosen before anything loads. Its shaders differ in text, those of the other world stay untouched
-export const NIGHT = typeof document != 'undefined' && document.documentElement.dataset.world === 'diwali'
+export const BOTH = typeof document != "undefined" && document.documentElement.dataset.world == "both"
+export const NIGHT = BOTH || typeof document != 'undefined' && document.documentElement.dataset.world === 'diwali'
 const val = v => ({value:v}), m4 = () => new T.Matrix4
 export const U = {
   uPN:val(10),uT:val(0),uF:val(0),uAlt:val(400),uCamW:val(V3()),uSunD:val(SUN),uE:val(5.2),tTr:val(null),
@@ -254,9 +255,9 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
   if(ds<1e-7)continue;float s=smoothstep(-5.,9.,w.y-F.x)*csh(w);if(t<330.)s*=shad1(P);vec3 S=sunAt(w.y)*PI*ph*s*1.15+amb*(.55+.45*smoothstep(top-90.,top,w.y));float e=exp(-ds*dt);I+=Tr*S*(1.-e);Tr*=e;}
  o0=vec4(I,Tr);}`, {...this.D,uVN:val(34)})
     this.comp = fmat(dep+this.sky.glsl+nightSky+`uniform sampler2D tC,tA,tVo;uniform float uAO;void main(){vec4 c=texture(tC,vU);float z=texture(tV,vU).b;vec3 d=ray(vU);vec3 o;
- if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=${nightSky ? "nightSky(d)*v.a+v.rgb" : "back(vU,d)*v.a+v.rgb"};o0=vec4(o,0.);return;}
+ if(z<=0.){vec4 v=vec4(0.);for(int k=0;k<5;k++)v+=texture(tVo,vU+(k==0?vec2(0.):vec2(k<3?float(k)*4.-6.:0.,k>2?float(k)*4.-14.:0.))/uR);v/=5.;o=${BOTH ? "(uMoon.r<.5?nightSky(d):back(vU,d))*v.a+v.rgb" : nightSky ? "nightSky(d)*v.a+v.rgb" : "back(vU,d)*v.a+v.rgb"};o0=vec4(o,0.);return;}
  float a=0.,cs=0.,w=0.;vec4 v=vec4(0.);vec2 h=2./uR;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 u=vU+vec2(i,j)*h;vec4 q=texture(tA,u);if(q.g<=0.)continue;float k=1./(.015+abs(q.g-z)/z)*exp(-float(i*i+j*j)*.45);a+=q.r*k;cs+=q.b*k;v+=texture(tVo,u)*k;w+=k;}if(w>0.){a/=w;cs/=w;v/=w;}else{a=1.;v=texture(tVo,vU);}o=c.rgb;float lu=dot(o,vec3(.3,.6,.1));o*=mix(1.,mix(a,1.,sat(lu*.22)*.55)*(1.-.55*cs*smoothstep(.10,.9,lu)),uAO);
- o=${nightSky ? "moonlit(o,d,z,v)" : "aerial(o,d,z)*v.a+v.rgb"};o0=vec4(o,1.);}`, {...this.D,...this.sky.uni,tC:n(),tA:n(),tVo:n(),uAO:val(1)})
+ o=${BOTH ? "(uMoon.r<.5?moonlit(o,d,z,v):aerial(o,d,z)*v.a+v.rgb)" : nightSky ? "moonlit(o,d,z,v)" : "aerial(o,d,z)*v.a+v.rgb"};o0=vec4(o,1.);}`, {...this.D,...this.sky.uni,tC:n(),tA:n(),tVo:n(),uAO:val(1)})
     this.taa = fmat(dep+`uniform sampler2D tC,tH,tHV,tSD;uniform float uB,uUp;uniform vec2 uO,uJ;uniform vec3 uDC;uniform mat4 uPVr;vec3 tm(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 it(vec3 c){return c/max(1e-3,1.-max(c.r,max(c.g,c.b)));}
  void main(){vec2 px=1./uR,po=1./uO,pc=vU;float conf=1.;vec4 c0;vec3 c;
  if(uUp>.5){vec2 q0=(vU-uJ)*uR,ic=floor(q0);pc=(ic+.5)*px;vec3 s=vec3(0.);float w=0.,wm=0.,k=mix(2.2,.9,sat(uUp-1.));for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 u=pc+vec2(i,j)*px,e=(u+uJ-vU)*uO;float g=exp(-k*dot(e,e));vec4 t=texture(tC,u);s+=tm(t.rgb)*g;w+=g;wm=max(wm,g);}
@@ -346,7 +347,7 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
       const c = k.c, h = k.h;
       U.uSR.value.setComponent(i, 2*h/k.n);
       U.uSB.value.setComponent(i, (.012+.6*h/k.n)/(2*k.d))
-      if (this.fresh || (this.frame+i)%(k.ev*(i && this.lite > 1 ? 2 : 1)) == 0) {
+      if (this.fresh || this.relit || (this.frame+i)%(k.ev*(i && this.lite > 1 ? 2 : 1)) == 0) {
         if (!L) {
           L = [];
           const w = o => {
@@ -482,6 +483,15 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
     }
     return L.length
   }
+  // the eye has been moved to another place that looks the same (from one gallery into the next): M = the way from there to here. What is known of the last picture moves along, nothing flickers
+  carry(M) {
+    const I = m4().copy(M).invert(), Q = m4().extractRotation(M).invert();
+    this.pvr?.multiply(Q);
+    Pipe.pv.multiply(I);
+    this.cp?.applyMatrix4(M);
+    for (const o of Pipe.mov) o.userData.pw?.premultiply(M);
+    this.relit = true
+  }
   render() {
     const r = this.r, c = this.c;
     this.frame++;
@@ -566,6 +576,7 @@ void main(){float z=texture(tV,vU).b;vec3 d=ray(vU);float M=z>0.?min(z,7000.):70
     this.pvr = vpr;
     Pipe.pv.copy(c.matrixWorldInverse);
     this.cp = cw;
+    this.relit = false;
     this.fresh = false
   }
 }

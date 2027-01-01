@@ -1,10 +1,12 @@
 // DOWN THE WALL: puts the parts together. ?bot=1 autopilot, ?m=a,b only these modules, ?s=600 start there, ?q=high|medium|low
 import * as T from 'three'
-import {Pipe,V3,U,SUN} from './core.js'
+import {Pipe,V3,U,SUN,BOTH} from './core.js'
 import {makeSky} from './sky.js'
 import * as K from './track.js'
 import {Ride,drawPose} from './ride.js'
 import {pilot,stuntPilot} from './pilot.js'
+import {ghost} from './ghost.js'
+import {endless} from './endless.js'
 import {Stunts} from './stunts.js'
 import {layout,warm} from './course.js'
 import {sharpen} from './tex.js'
@@ -35,7 +37,8 @@ const mod = async n => {
       await new Promise(q => setTimeout(q, 300<<k))
     }
 }
-const night = Q.get("world") === "diwali"
+const festival = n => BOTH ? (n-1)%4 >= 2 : Q.get('world') == 'diwali'
+let night = festival(1)
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches
 const TEST = Q.has('man') || Q.has('bot')
 // ------------------------------------------------------------------ interface (a silent stand-in when it is absent)
@@ -63,7 +66,7 @@ R.autoClear = false;
 R.info.autoReset = false;
 R.setPixelRatio(1)
 // Pipe.render works out the places once per picture, not once per shadow map
-const nightSky = night ? (await import("./night.js")).sky : ""
+const nightSky = night || BOTH ? (await import("./night.js")).sky : ""
 const S = new T.Scene, C = new T.PerspectiveCamera(66,16/9,.08,3e4), P = new Pipe(R,S,C,makeSky,nightSky), mods = {};
 if (night) P.fin.uniforms.uG.value.set(.13, 1.27, 1.2, 1.06)
 S.matrixAutoUpdate = false;
@@ -281,15 +284,7 @@ function input(dt) {
 // ------------------------------------------------------------------ events of the ride
 let snap = 1
 function event(n,f,d) {
-  if (game != 'time') {
-    stunts.event(n, f, d);
-    if (n == 'lap') {
-      nextLap();
-      snap = 1;
-      veil = 1;
-      mods.loose?.event?.('start')
-    }
-  }
+  if (game != 'time') stunts.event(n, f, d);
   mods.props?.event?.(n, f, d, r);
   snd?.event?.(n, f, d);
   mods.life?.event?.(n, f, d, r);
@@ -329,8 +324,10 @@ function finish() {
 function ended() {
   mode('end');
   document.exitPointerLock?.();
-  if (game == 'time') ui.finish({time:ride.time,jump:ride.best,falls:ride.falls});
-  else ui.finish({game,time:ride.time,jump:ride.best,falls:ride.falls,score:stunts.score,combo:stunts.best,laps:stunts.laps,goals:[...stunts.done]})
+  const result = game == 'time' ? ui.finish({time:ride.time,jump:ride.best,falls:ride.falls})
+    : ui.finish({game,time:ride.time,jump:ride.best,falls:ride.falls,distance:Math.floor(stunts.distance),score:stunts.score,combo:stunts.best,laps:stunts.laps,goals:[...stunts.done]})
+  if (result?.record) replay?.save(game == 'time' ? ride.time : game == 'stunt' ? stunts.score : Math.floor(stunts.distance))
+  else replay?.stop()
 }
 // ------------------------------------------------------------------ modes
 function mode(m) {
@@ -339,8 +336,8 @@ function mode(m) {
   document.documentElement.dataset.mode = m;
   if (m == 'play') snd?.resume?.(); else if (m == 'pause') snd?.pause?.()
 }
-// ------------------------------------------------------------------ the three games: 'time' = the wall as it is, 'stunt' = ramps and points, 'endless' = round and round against the clock
-let game = 'time', course = null, ahead = null, seed = 1, over = 0
+// Game modes
+let replay, way = null, game = 'time', course = null, generation = 0, over = 0
 const stunts = new Stunts(ride,{emit:say})
 const ready = c => {
   course = c;
@@ -349,40 +346,20 @@ const ready = c => {
   mods.props?.show(c);
   mods.crash?.world?.setCourse?.(ride.ramps, ride.obs)
 }
-// the course after this one is worked out and its ramps are built while this one is ridden
-const lookAhead = () => {
-  const n = stunts.laps+2, g = game;
-  clearTimeout(lookAhead.t);
-  lookAhead.t = setTimeout(() => {
-    if (game != g || g != 'endless') return;
-    ahead = layout(seed, n);
-    mods.props?.prepare(ahead)
-  }, 4000)
-}
-function nextLap() {
-  const n = stunts.laps+1;
-  ready(ahead?.lap == n && ahead.seed == seed ? ahead : layout(seed, n));
-  ui.toast('Lap '+n, '', 'lap');
-  lookAhead()
-}
 function setGame(g) {
   game = g;
   over = 0;
-  ahead = null;
-  if (g == 'time') {
-    course = null;
-    ride.setMode('time');
-    mods.props?.show(null);
-    mods.crash?.world?.setCourse?.(ride.ramps, ride.obs)
-  } else {
-    seed = g == 'stunt' ? 1 : +Q.get('seed') || 1+(Math.random()*1e6|0);
-    const c = layout(seed, 1, g);
-    ride.setMode(g, c);
-    ready(c);
-    stunts.done = new Set(ui.goals || []);
-    stunts.start(g);
-    if (g == 'endless') lookAhead()
+  course = g == 'time' ? null : g == 'endless' ? way.now.course : layout(1,1,ui.pro?'pro':'stunt');
+  ride.setMode(g,course,g=='stunt' && ui.pro);
+  if (g != 'endless') {
+    if (course) ready(course);
+    else {
+      mods.props?.show(null);
+      mods.crash?.world?.setCourse?.(ride.ramps,ride.obs)
+    }
   }
+  stunts.done = new Set(ui.goals || []);
+  stunts.start(g);
   ui.setGame?.(g)
 }
 // what the points have to tell: words for the page, a sound, a light on the course
@@ -397,24 +374,45 @@ function say(n,d) {
       if (/Whip|No-hander|Superman|Tabletop|Can-can/.test(N)) ui.did('grab')
     }
   }
-  if (n == 'bank') ui.toast('+'+d.pts.toLocaleString('en'), d.time > .05 ? '+'+d.time.toFixed(1)+' s' : '', 'bank');
+  if (n == 'bank') ui.toast('+'+d.pts.toLocaleString('en'), '', 'bank');
   if (n == 'lost') ui.toast('Combo lost', '', 'lost');
   if (n == 'hoop' || n == 'pickup') mods.props?.take(d);
-  if (n == 'pickup') ui.toast(d.kind == 'clock' ? '+6 s' : 'Boost', '', 'pick');
+  if (n == 'pickup') ui.toast(d.kind == 'life' ? '+1 life' : 'Boost', '', 'pick');
   if (n == 'goal') ui.toast(d.text, 'Goal done', 'goal');
   if (n == 'over') {
     over = 1;
-    ui.toast('Time is up', '', 'lap');
+    ui.toast('Out of lives', '', 'lap');
     if (!endT) endT = .001
   }
 }
-function play(g='time') {
+async function play(g='time') {
   if (typeof g != 'string') g = 'time';
+  if (BOTH) g = 'endless';
+  const id = ++generation;
+  if (g == 'endless') {
+    mods.crash?.stop?.();
+    replay?.stop();
+    mode('loading');
+    const status = document.createElement('div');
+    status.id = 'building';
+    status.setAttribute('role','status');
+    status.textContent = 'Building route #'+(ui.seed || 1)+'…';
+    document.body.append(status);
+    try {
+      if (!await way.start({seed:ui.seed || +Q.get('seed') || 1}) || id != generation) return false
+    } catch(e) {
+      if (id == generation) {menu(); ui.error('Could not build the wall. '+e.message)}
+      return false
+    } finally {status.remove()}
+  } else way?.stop();
   setGame(g);
+  replay?.start(g == 'time' ? g : g == 'stunt' ? g+'.'+Number(ui.pro) : g+'.'+ui.seed,
+    g == 'time' ? ui.records?.time : g == 'stunt' ? ui.own?.stunt.score : ui.own?.endless.distance);
   try{snd?.start?.()}catch(e){
     snd = null;
     console.warn('sound', e.message)
   }
+  last = 0;
   ride.start();
   endT = 0;
   hintId = null;
@@ -439,6 +437,9 @@ function resume() {
   last = 0
 }
 function menu() {
+  replay?.stop();
+  generation++;
+  way?.stop();
   mode('menu');
   mods.crash?.stop?.();
   endT = 0;
@@ -450,6 +451,7 @@ function menu() {
 }
 Object.assign(ui.on, {
   play:() => play('time'),stunt:() => play('stunt'),endless:() => play('endless'),resume,restart:() => play(game),menu,pause,medal:k => snd?.ui?.(k),
+  clearGhosts:()=>replay?.clear(),
   setting:(k,v) => {
     if (k == 'volume') snd?.volume?.(+v);
     else if (k == 'graphics' || k == 'scale') {
@@ -667,10 +669,12 @@ function sim(dt) {
     ride.update(dt);
     look.ty += dt*.10
   }
+  way?.frame();
   st.s = r.s;
   st.mode = r.mode;
   U.uRd.value.set(r.x, r.y, r.z, st.mode == 'menu' ? .2 : cl(.35+r.v*.05, 0, 1.4));
   place(dt);
+  if (st.mode == 'play' && !endT) replay?.update(dt,mods.rider?.root,r,way?.on ? way.n : 0,game == 'endless' ? ui.own?.endless.distance-stunts.offset+K.START : 0);
   camera(dt);
   for (const k in mods) mods[k].update?.(U.uT.value, dt, st);
   snd?.update?.(dt, st)
@@ -686,7 +690,7 @@ function sim(dt) {
   if (st.mode == 'play') {
     ui.hud({t:ride.time,v:r.v,p:(st.s-K.START)/(K.FINISH-K.START)});
     ui.charge(ride.ch);
-    if (game != 'time') ui.score({score:stunts.score,sum:stunts.sum,mult:stunts.mult,names:stunts.names,wait:r.air || r.wheel > .7 ? 1 : stunts.wait/2.4,fuel:ride.fuel,clock:game == 'endless' ? stunts.clock : null,lap:stunts.laps+1});
+    if (game != 'time') ui.score({score:stunts.score,sum:stunts.sum,mult:stunts.mult,names:stunts.names,wait:r.air || r.wheel > .7 ? 1 : stunts.wait/2.4,fuel:ride.fuel,lives:stunts.lives,distance:stunts.distance});
     hints(dt)
   }
 }
@@ -702,7 +706,7 @@ function hints() {
     if (r.boost > .8) ui.did('boost');
     if (r.wheel > .9) ui.did('wheel');
     // one thing at a time: the jump before a ramp, the next trick in the air or right before it, boost and wheelie on open wall
-    const q = course?.ramps.find(q => q.s+q.l > r.s && q.s < r.s+45), L = ['flip','spin','grab'].find(k => !ui.knows?.(k));
+    const q = (course?.marks || course?.ramps)?.find(q => q.s+q.l > r.s && q.s < r.s+45), L = ['flip','spin','grab'].find(k => !ui.knows?.(k));
     if (r.air) h = ride.tg > .5 || r.airT < .8 ? L : null;
     else if (q) h = !ui.knows?.('ramp') ? 'ramp' : L;
     else if (ride.fuel > .5 && !ui.knows?.('boost')) h = 'boost';
@@ -737,7 +741,7 @@ function step(dt) {
 }
 function loop(n) {
   requestAnimationFrame(loop);
-  if (document.hidden) return;
+  if (document.hidden || st.mode == 'loading') return;
   const raw = last ? (n-last)/1000 : 1/60;
   last = n;
   const dt = cl(raw, 1/240, .05);
@@ -1023,7 +1027,7 @@ async function boot() {
     }, 80);
   let parts = 0;
   word = WORDS.terrain
-  const ctx = {T,R,P,Q,S,C,K,mods,ride,event:(n,f,d) => snd?.event?.(n, f, d)},
+  const ctx = {T,R,P,Q,S,C,K,mods,ride,festive:night,event:(n,f,d) => snd?.event?.(n, f, d)},
     one = async n => {
       const[k,f=k] = n.split(':'), t = performance.now();
       try{
@@ -1052,9 +1056,43 @@ async function boot() {
   await Promise.all([rd,...LIST.filter(k => k != 'terrain' && k != 'crash' && k != 'rider' && k != 'props').map(one)]);
   if (LIST.includes('props')) await one('props');
   if (night && mods.wall && mods.towers) mods.towers.mountLights(mods.wall.lamps)
+  if (BOTH && mods.towers && mods.rider) {
+    const day = mods.towers, plain = mods.rider;
+    const [fort,dressed] = await Promise.all([mod('fort').then(m=>m.build(ctx)),mod('rider').then(m=>m.build({...ctx,festive:true}))]);
+    S.add(fort.root,dressed.root);
+    fort.root.visible = false;
+    // Compile the instanced lamp and light-pool shaders during the loading screen.
+    fort.mountLights([]);
+    const movers = rider => {
+      Pipe.mov.splice(0,Pipe.mov.length,rider.root,...rider.moving);
+      rider.resetMotion();
+      rider.root.traverse(o=>{if (o.isMesh && !o.isSkinnedMesh) delete o.userData.mid})
+    };
+    const section = (n,anchors) => {
+      night = festival(n);
+      plain.root.visible = !night;
+      dressed.root.visible = night;
+      const rider = night ? dressed : plain;
+      if (rider !== mods.rider || !Pipe.mov.length) movers(rider);
+      mods.rider = rider;
+      U.uMoon.value.set(...(night?[.105,.165,.29]:[1,1,1]));
+      U.uBuC.value.setScalar(0);
+      for (const p of U.uLp.value) p.w = 0;
+      P.fin.uniforms.uG.value.set(...(night?[.13,1.27,1.2,1.06]:[.10,1.30,1.36,1.05]));
+      fort.show.visible(night);
+      fort.section(n,anchors)
+    };
+    mods.towers = {...day,section,show:fort.show,
+      stand(L) {day.stand(night?null:L); fort.stand(night?L:null)},
+      update(...a) {(night?fort:day).update(...a)},
+      event(...a) {(night?fort:day).event?.(...a)}
+    };
+    section(1)
+  }
+  if (mods.rider) replay = ghost(ctx);
   if (LIST.includes('crash')) await one('crash')
   mark('parts');
-  if (mods.rider?.root) Pipe.mov.push(mods.rider.root, ...(mods.rider.moving || []))
+  if (!Pipe.mov.length && mods.rider?.root) Pipe.mov.push(mods.rider.root, ...(mods.rider.moving || []))
   if (+Q.get('s')) {ride.reset(+Q.get('s'), +Q.get('v') || 8)} else ride.reset(K.START, 0);
   place(0);
   menuCam();
@@ -1082,6 +1120,11 @@ async function boot() {
   await P.warmFx();
   await P.warm(S);
   mark('warm')
+  if (mods.wall && mods.terrain) way = G.way = endless({R,P,S,mods,ride,cam,festival,onSwitch(n,metres,c) {
+    course = c;
+    stunts.event('lap',1,metres);
+    ui.toast('Section '+n,'','lap')
+  }})
   U.uT.value = 8;
   for (const a of[1.57,3.1,-1.57]) {
     const o = K.at(K.START-4, 0);
@@ -1120,11 +1163,11 @@ async function boot() {
     }
   })
   // the flights over all ramps, one at a time between pictures, so that a new course is there at once
-  const w = () => {if (warm()) setTimeout(w, 45)};
+  const w = () => {if (!way?.on && warm()) setTimeout(w, 45)};
   setTimeout(w, 600);
   import('./sound.js').then(async m => {
-    const score = night ? await import('./festival.js').catch(()=>null) : null
-    const s = m.makeSound(K, {ride,festival:score && ((x,mix,clock) => score.festival(x,mix,clock,mods.towers?.show)),clockTime:()=>U.uT.value});
+    const score = night || BOTH ? await import('./festival.js').catch(()=>null) : null
+    const s = m.makeSound(K, {ride,music:()=>night,festival:score && ((x,mix,clock) => score.festival(x,mix,clock,mods.towers?.show)),clockTime:()=>U.uT.value});
     await s.load?.();
     snd = s;
     if (ride.run) s.start?.(); else s.prepare?.();

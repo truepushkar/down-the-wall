@@ -668,8 +668,84 @@ void main(){const float n=32.;vec2 p=vU*n,b=floor(p);float H=0.;vec4 I=vec4(.5,.
       st_.update(C, pl, uLq.value)
     }
   still(root);
+  // ---- a made section brings its own ground: patch(land) gives a list of small jobs, one per picture; null puts the old ground back. Meant for the moment when the rider is inside a gallery
+  const nrmP = jobs[0][0];
+  let old = null;
+  const copy = (A,n,b,B,w) => {
+    for (let j = 0;j < b.h;j++) A.set(B.subarray(j*w, j*w+b.w), (b.j+j)*n+b.i)
+  }, take = (A,n,b) => {
+    const B = new Float32Array(b.w*b.h);
+    for (let j = 0;j < b.h;j++) B.set(A.subarray((b.j+j)*n+b.i, (b.j+j)*n+b.i+b.w), j*b.w);
+    return B
+  }, send = (t,l,b,B,layer) => {
+    const ar = layer !== undefined, K_ = ar ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+    R.state.bindTexture(K_, R.properties.get(t).__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (ar) gl.texSubImage3D(K_, l, b.i, b.j, layer, b.w, b.h, 1, gl.RED, gl.FLOAT, B); else gl.texSubImage2D(K_, l, b.i, b.j, b.w, b.h, B instanceof Uint16Array ? gl.RGBA : gl.RED, B instanceof Uint16Array ? gl.HALF_FLOAT : gl.FLOAT, B);
+    R.state.unbindTexture()
+  }, at_ = (b,l) => ({i:b.i>>l,j:b.j>>l,w:b.w>>l,h:b.h>>l}), heights = (b,H) => {
+    copy(HN, NN, b, H, b.w);
+    send(tH, 0, b, H)
+  }, thin = (b,V) => V.forEach((v,l) => {
+    const q = at_(b, l+1), L = ln.V[l];
+    copy(L.data, L.width, q, v, q.w);
+    send(tMF, l, q, v, 2)
+  }), F16 = ld.L[0].data, f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer), hf = v => {
+    f32[0] = v;
+    const x = i32[0], e = (x>>>23&255)-112;
+    return e <= 0 ? 0 : Math.min(0x7bff, (e<<10)+((x&0x7fffff)+0x1000>>13))
+  }, dists = (b,W) => {
+    const q = at_(b, 2), f = at_(b, 1);
+    copy(WD, 512, q, W, q.w);
+    const o = new Uint16Array(f.w*f.h*4);
+    for (let y = 0, k = 0;y < f.h;y++)
+      for (let x = 0;x < f.w;x++,k += 4) {
+        const p = ((f.j+y)*1024+f.i+x)*4;
+        o[k] = F16[p];
+        o[k+1] = F16[p+1];
+        o[k+2] = F16[p+2];
+        o[k+3] = hf(bil(WD, 512, clamp((f.i+x+.5)/2-.5, 0, 510.99), clamp((f.j+y+.5)/2-.5, 0, 510.99)))
+      }
+    send(U.tFd.value, 0, f, o)
+  }
+  // what the worker has to know of a place before it builds there: always the ground that came with the game
+  const base = b => {
+    const H = take(HN, NN, b), W = take(WD, 512, at_(b, 2));
+    if (old) {
+      const o = old.box, lay = (A,l,B) => {
+        const p = at_(b, l), q = at_(o, l);
+        for (let j = Math.max(p.j, q.j);j < Math.min(p.j+p.h, q.j+q.h);j++)
+          for (let i = Math.max(p.i, q.i);i < Math.min(p.i+p.w, q.i+q.w);i++) A[(j-p.j)*p.w+i-p.i] = B[(j-q.j)*q.w+i-q.i]
+      };
+      lay(H, 0, old.H);
+      lay(W, 2, old.W)
+    }
+    return{H,W}
+  }
+  const patch = land => {
+    const J = [], o = old;
+    if (o) J.push(() => heights(o.box, o.H), () => {
+      thin(o.box, o.V);
+      dists(o.box, o.W)
+    });
+    if (land) J.push(() => {
+      const b = land.box;
+      old = {box:b,H:take(HN, NN, b),W:take(WD, 512, at_(b, 2)),V:land.V.map((v,l) => take(ln.V[l].data, ln.V[l].width, at_(b, l+1)))};
+      heights(b, land.H)
+    }, () => thin(land.box, land.V.map(v => v.data)), () => dists(land.box, land.W)); else J.push(() => {old = null});
+    J.push(() => {
+      BB.clear();
+      P.pass(nrmP, rNn);
+      pd = null;
+      const u = uDc.value;
+      u.set(1e6, 1e6, 1e6, 1e6)
+    });
+    return J
+  }
   return{
-    root,update,height,normal,plain,rock,wallD,drawn,canopy,
+    root,update,height,normal,plain,rock,wallD,drawn,canopy,base,patch,
     lake:{level:LAKE,isWater:(x,z) => plain(x, z) < LAKE,mesh:lk},GLSL:CANOPY,HD,hdU,win:rA,
     tex:{near:tH,maps:tMF,normal:rNn.texture,canopy:cN,canopyFar:cF},
     stats:() => ({patches:me.count,windows:nw,...st_.stats()})

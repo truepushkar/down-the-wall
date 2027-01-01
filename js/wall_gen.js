@@ -23,15 +23,17 @@ export const vn2 = (x,y,c=0) => {
 }
 const fb = (x,y,c) => vn2(x, y, c)*.5+vn2(x*2.1+3, y*2.1, c+1)*.28+vn2(x*4.3, y*4.3+5, c+2)*.22
 // ------------------------------------------------------------------ the two edges of the walkway: smoothed half width, arc length along each edge
-const T = K.TOWERS, Y0 = K.zone('yard').a, END = K.LEN-.45
-export const RUNS = T.map((w,i) => ({a:w.s1,b:i < T.length-1 ? T[i+1].s0 : END}))
+// a made section (sections.js) has no yard, and galleries: the wall runs on under them (wall_gallery.js puts the vault on top)
+const YARD = K.zone('yard'), GAL = K.TOWERS.filter(w => w.kind == 'gallery'), T = K.TOWERS.filter(w => w.kind != 'gallery'), Y0 = YARD ? YARD.a : 1e9, END = K.LEN-.45
+export const RUNS = YARD ? T.map((w,i) => ({a:w.s1,b:i < T.length-1 ? T[i+1].s0 : END})) : [-1,...T.keys()].map(i => ({a:i < 0 ? 0 : T[i].s1,b:i < T.length-1 ? T[i+1].s0 : K.LEN-.02}))
+const inGal = s => GAL.some(w => s >= w.s0 && s <= w.s1), parapet = (s,sd) => inGal(s) ? sd < 0 ? 1.12 : .85 : K.parapet(s, sd)
 const HS = .1, NH = Math.ceil(K.LEN/HS)+2, runOf = new Int8Array(NH).fill(-1)
 RUNS.forEach((r,k) => {
   for (let i = Math.ceil(r.a/HS);i*HS <= r.b;i++) runOf[i] = k
 })
 const HT = [-1,1].map(sd => {
   const a = new Float32Array(NH), k = new Float32Array(NH);
-  for (let i = 0;i < NH;i++) k[i] = K.half(Math.min(i*HS, K.LEN-.01), sd);
+  for (let i = 0;i < NH;i++) k[i] = inGal(i*HS) ? 2.45 : K.half(Math.min(i*HS, K.LEN-.01), sd);
   for (let i = 0;i < NH;i++) {
     const q = runOf[i];
     if (q < 0) {
@@ -307,7 +309,7 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
   const rnd = (a,b,c) => hs(a, b, c)-.5
   // ================================================================ surface of the walkway: colours, holes
   const parH = (s,sd) => {
-    const p = K.parapet(s, sd);
+    const p = parapet(s, sd);
     return p > 5 ? 1.1 : p
   }
   const HEAPS = K.OBST.filter(o => o.kind == 'rubble' || o.kind == 'cart'), GQ = {}, C3 = [0,0,0];
@@ -351,12 +353,12 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
   {
     for (const r of RUNS) {
       let a = r.a;
-      const cut = [...stepRuns.map(x => [x.a,x.b]),...K.GAPS.map(g => [g.a,g.b])].filter(x => x[0] >= r.a && x[1] <= r.b).sort((p,q) => p[0]-q[0]);
+      const cut = [...stepRuns.map(x => [x.a,x.b]),...K.GAPS.map(g => [g.a,g.b]),...GAL.map(w => [w.s0,Math.min(w.s1, r.b)])].filter(x => x[0] >= r.a && x[1] <= r.b).sort((p,q) => p[0]-q[0]);
       for (const c of cut) {
         if (c[0]-a > .02) ramps.push({a,b:c[0]});
         a = c[1]
       }
-      if (r.b-a > .02) ramps.push({a,b:r === RUNS[RUNS.length-1] ? r.b+.3 : r.b})
+      if (r.b-a > .02) ramps.push({a,b:YARD && r === RUNS[RUNS.length-1] ? r.b+.3 : r.b})
     }
   }
   const kerbed = s => K.ruin(s) < .22 && s < Y0-.5, KW = .30
@@ -452,7 +454,7 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
       gapAt(s, gq)
       for (let j = -1;j <= fr.length;j++) {
         const t = j < 0 ? HL-TH : j == fr.length ? HR+TH : mix(HL, HR, fr[j]), m = miss(s, t), D = dc(s, clamp(t, HL+.05, HR-.05));
-        const pz = j < 0 || j == fr.length ? ((K.parapet(s, j < 0 ? -1 : 1) == 0) ? 1 : 0) : 0;
+        const pz = j < 0 || j == fr.length ? ((parapet(s, j < 0 ? -1 : 1) == 0) ? 1 : 0) : 0;
         let u = -.0068-.0045*vn2(s*2.1, t*2.3, 25)-.0045*r+.007*sm(.1, .7, m)+(m > .05 ? (fb(s*2.3, t*2.3, 21)-.5)*.020*m : 0);
         if (pz) u = (fb(s*1.1, t*2, 23)-.45)*.10
         let e = 0;
@@ -520,10 +522,10 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
           }
         }
         const e = hs(id, 5) < .5 ? -1 : 1;
-        if (K.parapet(s, e) < .75 && hs(id, 6) < r*.55) {
+        if (parapet(s, e) < .75 && hs(id, 6) < r*.55) {
           const t = e*(hw(s, e)-.30*hs(id, 7)**1.5+.10);
           looseOn(s, t, K.axisY(s)-.01, id*5)
-        } else if (K.parapet(s, e) == 0 && gapAt(s, GQ).z > rec(GQ.i, GQ.far, e*2.3, .03)+.1 && hs(id, 8) < .55)
+        } else if (parapet(s, e) == 0 && gapAt(s, GQ).z > rec(GQ.i, GQ.far, e*2.3, .03)+.1 && hs(id, 8) < .55)
           rockOn(s, e*(hw(s, e)+.05+.3*hs(id, 9)), K.axisY(s), .03+.07*hs(id, 10)**2, id*5+2)
       }
     })
@@ -636,7 +638,7 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
     }
   // broken height of a parapet of full height `prof` at s
   function crumble(s,sd,prof) {
-    const p = K.parapet(s, sd), full = sd < 0 ? 1.12 : .85, r = K.ruin(s), i = Math.round(s/.39);
+    const p = parapet(s, sd), full = sd < 0 ? 1.12 : .85, r = K.ruin(s), i = Math.round(s/.39);
     gapAt(s, GQ);
     const z = GQ.z, far = GQ.far;
     if (p == 0) {
@@ -646,7 +648,7 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
     if (p > 5) return prof
     let q = 9;
     for (let d = .2;d <= 1.8;d += .2)
-      if (K.parapet(s-d, sd) == 0 || K.parapet(s+d, sd) == 0) {
+      if (parapet(s-d, sd) == 0 || parapet(s+d, sd) == 0) {
         q = d;
         break
       }
@@ -673,7 +675,7 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
       const mid = (a+b)/2, r = K.ruin(mid);
       let z = gapAt(mid, GQ).z < 12;
       for (let d = a-1.9;d <= b+1.9;d += .3)
-        if (K.parapet(clamp(d, run.a+.21, run.b-.21), sd) == 0) z = true
+        if (parapet(clamp(d, run.a+.21, run.b-.21), sd) == 0) z = true
       if (r < .06 && !z) {
         add(a, b, prof(mid), 1, hole);
         return
@@ -966,13 +968,19 @@ export function generate({lamps=null,ground=null,gaps=null,only=null,log=() => {
             a = g.b
           }
         parts.push({a,b:run.b,ca:a == run.a,cb:1});
+        for (const w of GAL)
+          for (const p of parts) {
+            if (p.b <= w.s0 || p.a >= w.s1) continue;
+            if (p.a < w.s0) p.b = w.s0; else if (p.b > w.s1) p.a = w.s1; else p.b = p.a
+          }
         for (const p of parts) {
+          if (p.b-p.a < .05) continue;
           const L = segsFor(sd, p);
           build(edge(sd), L, {closeA:p.ca,closeB:p.cb})
         }
       }
   // the wall that closes the yard at the end
-  if (!only || only.par) {
+  if (YARD && (!only || only.par)) {
     const E = cross(END, 0), W = hw(END-.1, 1)+TH, L = [], y = K.axisY(END);
     for (let u = -W;u < W-.1;u += 2.6) {
       const e = Math.min(W, u+2.6);

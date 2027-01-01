@@ -47,12 +47,13 @@ export function flight(q,speed=q.v,pop=1) {
   P.crash = end == 2;
   return P
 }
-const paths = new Map, path = q => {
+const original = K.ROUTE, paths = new Map, path = q => {
   if (!paths.has(q.key)) paths.set(q.key, flight(q));
   return paths.get(q.key)
 }
 // works out all paths beforehand, one per call; true while there is more to do
 export const warm = () => {
+  if (K.ROUTE !== original) return true;
   const q = RAMPS.find(q => !paths.has(q.key));
   if (q) path(q);
   return !!q
@@ -70,6 +71,7 @@ export function layout(seed,lap=1,mode='endless') {
     if (mode == 'endless' && R() < .1+.12*hard) return;
     const a = R();
     let k = a < .36 ? 'kick' : a < .70 ? 'big' : a < .86 ? 'side' : 'beam';
+    if (mode == 'pro' && k == 'kick' && i%3) k = 'big';
     if (k == no || k == last && k != 'kick') k = 'kick';
     last = k;
     const c = RAMPS.filter(q => q.i == i && q.kind == k), q = c[R()*c.length|0], P = path(q);
@@ -88,7 +90,7 @@ export function layout(seed,lap=1,mode='endless') {
       if (clear(s, m)) return s
     }
     return 0
-  }, solid = mode == 'stunt' ? 4 : Math.min(14, 2+lap*2), jars = 6;
+  }, solid = mode == 'pro' ? 8 : mode == 'stunt' ? 4 : Math.min(14, 2+lap*2), jars = 6;
   for (let k = 0;k < solid+jars;k++) {
     const s = spot(k < solid ? 1 : 0), block = k < solid;
     if (!s) continue;
@@ -107,6 +109,27 @@ export function layout(seed,lap=1,mode='endless') {
     }
   };
   put('boost', 6);
-  if (mode == 'endless') put('clock', Math.max(3, 7-lap));
+  if (mode == 'endless') put('life', 1);
+  if (mode == 'stunt' || mode == 'pro') {
+    // The landing pieces are inside the existing jump envelopes.
+    const pieces = [], pro = mode == 'pro';
+    for (const q of ramps) {
+      const add = (offset,l,rise,shape) => {
+        const s = q.s+offset, w = pro ? 1.75 : 2.15;
+        const part = K.mk(s,0,l,w,rise,{id:shape,g:(K.axisY(s+l)-K.axisY(s))/l});
+        pieces.push({...part,shape,key:mode+'-'+s})
+      };
+      if (q.s == 1286) {
+        add(q.l,8,q.rise,'flat');
+        add(q.l+8,8,q.rise,'down')
+      }
+      if (q.s == 320 || q.s == 690 || q.s == 1382) {
+        if (q.s == 1382) add(11,6,.72,'roll');
+        add(pro?24:20,9,q.s == 320 ? 1.65 : q.s == 690 ? .75 : 1.25,'down')
+      }
+      if (q.s == 479) for (let j=0;j<3;j++) add(14+j*6,5,pro?.5:.32,'roll')
+    }
+    ramps.push(...pieces)
+  }
   return{ramps,obst,items,seed,lap}
 }

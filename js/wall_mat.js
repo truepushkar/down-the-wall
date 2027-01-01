@@ -1,6 +1,6 @@
 // What the wall is made of. One atlas of scanned brick, paver and granite faces serves the single bricks near the camera and, laid out by the same numbers in the shader,
 // the faces farther away: both show the very same bricks, so nothing jumps when one replaces the other. Colours are real albedos: brick about .20, granite .28, lime .33.
-import {mat as plain,NIGHT} from './core.js'
+import {mat as plain,NIGHT,BOTH} from './core.js'
 import {image,GLSL as TEX} from './tex.js'
 // The Rajasthan fort: the same masonry cut from red and honey-coloured sandstone, with little moss and lime
 const SAND = [
@@ -11,8 +11,8 @@ const SAND = [
   ['vec3(.33,.31,.265)','vec3(.42,.28,.17)'],['vec3(.42,.40,.35)','vec3(.44,.30,.19)'],
   ['mo=ms*smoothstep','mo=.12*ms*smoothstep'],['vec3(.92,1.,1.11)','vec3(.96,.93,.90)'],['vec3(1.07,1.,.89)','vec3(1.07,1.06,1.02)']
 ]
-const sand = s => SAND.reduce((a,[x,y]) => a.replaceAll(x, y), s || '')
-const mat = NIGHT ? o => plain({...o,frag:sand(o.frag),decl:sand(o.decl),vdecl:sand(o.vdecl)}) : plain
+const sand = s => SAND.reduce((a,[x,y]) => a.replaceAll(x, BOTH && x.startsWith('vec3') ? 'mix('+y+','+x+',step(.5,uMoon.r))' : y), s || '')
+const mat = NIGHT ? o => plain({...o,frag:sand(o.frag),decl:sand(o.decl),vdecl:(BOTH?'uniform vec3 uMoon;\n':'')+sand(o.vdecl)}) : plain
 const val = v => ({value:v})
 export const CH = .105, BL = .39
 // hs() is the same whole-number noise as in wall_gen.js
@@ -76,6 +76,16 @@ Bw work(vec2 q,float mortar){Bw o;vec2 S=vec2(${BL},${CH}),fw=max(abs(dFdx(q)),a
   float s2=smoothstep(.70,.86,n2(vec2(vU.x*2.3+si*50.,floor(vU.y*.31))))*smoothstep(.45,.75,n2(vec2(vU.x*27.,vU.y*.7)));lr=max(lr*.85,s2*.28*smoothstep(.2,.9,fract(vU.y*.31)))*(1.-.45*ff);c=mix(c,c*vec3(.52,.49,.45),lr*(.50-.34*ff)*(1.-b.j*.2));c=mix(c,vec3(.42,.40,.35)*(.8+.3*n2(vU*vec2(60.,4.))),smoothstep(.45,.95,lr)*(.62-.40*ff));}
  alb=c*mix(.42,1.,oc);float nf=smoothstep(60.,10.,D);ro=mix(.94,clamp(b.n.b+.05,.55,1.),b.j);ao=oc*mix(mix(.62,.55,ff),1.,b.j)*mix(.72,1.,smoothstep(.25,.58,ht(b.n)));N=tnorm(N,vP,vU,nx(b.n,.95*nf));nf*=smoothstep(.06,.34,abs(dot(G,vP))/D);if(D<45.&&nf>0.)N=bump(N,vP,(b.j*(.006+.010*b.lost)+ht(b.n)*.002)*nf);`
   })
+  // ---------------------------------------------------------------- inside the galleries (wall_gallery.js): the same bricks by the light of a row of lamps. vU.x = metres from the middle, vU.y = metres round the vault; aT > .5: the floor, vU.y across
+  O.vault = mat({
+    color:true,uni,vdecl:'in float aT;out float vT;',vert:'vT=aT;',decl:COM+FR+WORK+'in float vT;',
+    frag:`float D=length(vP),mo,fl=step(.5,vT);vec2 q=fl>.5?vec2(vU.y+9.,vU.x*.52+40.):vU;Bw b=work(q,1.);vec3 P=vec3(vU.x,0.,0.),M;if(fl>.5){P.yz=vec2(0.,vU.y);M=vec3(0.,1.,0.);}else if(vU.y<2.2){P.yz=vec2(vU.y,-1.5);M=vec3(0.,0.,1.);}
+ else if(vU.y<6.9124){float a=(vU.y-2.2)/1.5;P.yz=vec2(2.2+sin(a)*1.5,-cos(a)*1.5);M=vec3(0.,-sin(a),cos(a));}else{P.yz=vec2(9.1124-vU.y,1.5);M=vec3(0.,0.,-1.);}
+ float so=n2(vU*vec2(.35,.5)+3.);vec3 c=b.c*mix(1.,.72,smoothstep(.45,.8,so));if(fl>.5)c=mix(c*.9,vec3(.185,.148,.104),.45*n2(vU*3.1));else c*=mix(vec3(1.),vec3(.45,.42,.40),smoothstep(3.1,4.5,vU.y)*smoothstep(6.,4.6,vU.y)*.7);   // soot over the lamps
+ float l=0.,k0=floor(P.x/5.8+.5);for(int i=-1;i<=1;i++){float k=k0+float(i);if(abs(k)>4.)continue;vec3 d=vec3(k*5.8,3.16,0.)-P;float r2=dot(d,d);l+=max(0.,dot(M,d)/sqrt(r2)*.8+.2)/(r2+.18)*(1.+.06*sin(uT*7.+k*9.)*sin(uT*11.3+k*5.));}
+ alb=c*.16;emi=c*vec3(7.6,3.7,1.25)*l*mix(.55,1.,b.j);ro=.95;ao=.3;`
+  })
+  O.lamp = mat({color:true,uni,vdecl:'in float aT;out float vT;',vert:'vT=aT;',decl:COM+'in float vT;',frag:`alb=vec3(.20,.12,.05)*(1.-vT);ro=.5;emi=vT*vec3(16.,7.4,2.2)*(.9+.1*sin(uT*8.+vP.x));`})
   // ---------------------------------------------------------------- granite courses of the foot
   O.foot = mat({
     color:true,uni,vdecl:'in float aT;out float vT;',vert:'vT=aT;',decl:COM+FR+'in float vT;',

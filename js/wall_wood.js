@@ -108,8 +108,8 @@ const onWall = (x,z,y) => {
 }
 export function ramp(R) {
   const c = Math.cos(R.h), q = Math.sin(R.h), F = [q,0,-c], Rt = [c,0,q],
-    Yp = u => R.y0+R.g*R.l*u+R.rise*Math.pow(Math.max(0, u), R.curve),
-    dY = u => (R.g*R.l+R.rise*R.curve*Math.pow(Math.max(1e-4, u), R.curve-1))/R.l,
+    Yp = u => R.y0+R.g*R.l*u+(R.shape ? K.rampUp(R, clamp(u, 0, 1)) : R.rise*Math.pow(Math.max(0, u), R.curve)),
+    dY = u => R.shape || R.curve < .5 ? (Yp(Math.min(1, u+.01))-Yp(Math.max(.001, u-.01)))/(Math.min(1, u+.01)-Math.max(.001, u-.01))/R.l : (R.g*R.l+R.rise*R.curve*Math.pow(Math.max(1e-4, u), R.curve-1))/R.l,
     m = [R.x+F[0]*R.l/2,R.y0+R.rise*.4,R.z+F[2]*R.l/2], S = new Shell(m),
     P = (u,t,y) => [R.x+F[0]*R.l*u+Rt[0]*t,y,R.z+F[2]*R.l*u+Rt[2]*t], W = R.w/2, T0 = .045
   // boards across, following the curve
@@ -314,6 +314,27 @@ function cart(o,put) {
   return S
 }
 const rn = (a,b) => hs(a, b, 31)-.5
+// the bank of planks on the outside of a bend: boards across it, a rail along its foot and posts behind its upper edge
+function bank(B,bi) {
+  const m = (B.a+B.b)/2, c = K.at(m), S = new Shell([c.x,K.axisY(m),c.z]), o = {}, sd = B.sd, P = (s,t,h=0) => (K.at(s, sd*t, o),[o.x,K.axisY(s)+K.berm(s, sd*t)+h,o.z]);
+  let s = B.a+1.2, i = 0;
+  while (s < B.b-1.2) {
+    const w = .20+.10*hs(i, bi, 1), a = s+w/2, L = [], u = .62+.03*hs(i, bi, 2), e = 2.36+.05*hs(i, bi, 3);
+    if (K.berm(a, sd*2.3) > .1) {
+      for (let k = 0;k <= 5;k++) L.push(P(a, mix(u, e, k/5), .012+.004*hs(i, k, 4)));
+      const q = K.at(a, 0, {});
+      sweep(S, 'w', L, nrm([-q.rx*sd*.5,1,-q.rz*sd*.5]), {hy:.02,hz:(w-.012)/2,w:.3+.6*hs(i, bi, 8),m:.25*hs(i, bi, 9)})
+    }
+    s += w;
+    i++
+  }
+  for (let a = B.a+4;a < B.b-4;a += 2.4) {
+    const h = K.berm(a, sd*2.3);
+    if (h < .3) continue;
+    log(S, P(a, 2.34, -h-.02), P(a, 2.36, .03), .05, {w:.6,n:7})
+  }
+  return S
+}
 // tall poles with red cloth at the four corners of a gap: they tell the rider from afar that the wall is missing there
 function markers(g,gi) {
   const c = K.at((g.a+g.b)/2, 0), S = new Shell([c.x,K.axisY(g.a-1),c.z]);
@@ -332,5 +353,5 @@ function markers(g,gi) {
   return S
 }
 export function timber(put) {
-  return[...K.RAMPS.map(ramp),...K.BRIDGES.map(bridge),...K.GAPS.map(markers),...K.OBST.filter(o => o.kind == 'cart').map(o => cart(o, put))]
+  return[...K.RAMPS.map(ramp),...K.BRIDGES.map(bridge),...K.GAPS.map(markers),...K.BERMS.map(bank),...K.OBST.filter(o => o.kind == 'cart').map(o => cart(o, put))]
 }

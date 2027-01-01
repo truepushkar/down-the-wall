@@ -485,7 +485,7 @@ export async function build({R,P,C,K,mods,Q}) {
         tI0:val(at.textures[0]),tI1:val(at.textures[1]),tI2:val(at.textures[2]),...(LT ? mods.terrain.hdU : {})
       }
     })
-  const mi = far(val(0)), pi = pre(mi, ICUT), ms = far(val(1)), FAR = nums(100000), FN = nums(5000), SQ1 = nums(3000), SQ2 = nums(20000);
+  const mi = far(val(0)), pi = pre(mi, ICUT), ms = far(val(1)), FAR = nums(180000), FN = nums(5000), SQ1 = nums(3000), SQ2 = nums(20000);
   for (const l of[FAR,FN]) {
     mesh(l, pi, 1, {noShadow:true});
     mesh(l, mi, 2, {noShadow:true})
@@ -577,6 +577,61 @@ export async function build({R,P,C,K,mods,Q}) {
       cell(i, i+1)
     });
     commit()
+  }
+  // the ground has been changed inside box (endless.js): the trees there stand on it again, those in the way of the wall are gone. null = all back as planted. -> jobs, one per picture
+  let was = [];
+  api.patch = box => {
+    const H = mods.terrain.height, near = (x,z) => onWall(x, z), J = [], back = was;
+    was = [];
+    const span = c => {
+      let lo = 1e9, hi = -1e9;
+      for (let i = c.a;i < c.b;i++) {
+        lo = Math.min(lo, TA[i*4+1]);
+        hi = Math.max(hi, TA[i*4+1])
+      }
+      c.y = (lo+hi)/2+4;
+      c.r = Math.hypot(80, hi-lo+8)/2+12
+    };
+    J.push(() => {
+      for (const [c,q] of back) {
+        for (let i = c.a, k = 0;i < c.b;i++) {
+          TA[i*4+1] = q[k++];
+          TA[i*4+3] = q[k++]
+        }
+        span(c)
+      }
+      last.q = ''
+    });
+    if (box) {
+      const x0 = -2248+box.i*2, z0 = -2708+box.j*2, L = [];
+      let at = 0;
+      J.push(() => {
+        for (const c of CH) if (c.x > x0-40 && c.x < x0+box.w*2+40 && c.z > z0-40 && c.z < z0+box.h*2+40) L.push(c)
+      }, () => {
+        const c = L[at++];
+        if (!c) {
+          last.q = '';
+          return
+        }
+        const q = new Float32Array((c.b-c.a)*2);
+        for (let i = c.a, k = 0;i < c.b;i++) {
+          const o = i*4, x = TA[o], z = TA[o+2];
+          q[k++] = TA[o+1];
+          q[k++] = TA[o+3];
+          const d = mods.terrain.wallD(x, z);
+          if (d > 150) continue;
+          TA[o+1] = Math.min(H(x, z), H(x+.35, z-.2), H(x-.3, z+.3))-.12;
+          if (d < 24 && near(x, z)) TA[o+3] = 1e-4
+        }
+        was.push([c,q]);
+        span(c);
+        return true
+      })
+    }
+    // Far trees read their positions from a GPU texture, while near trees
+    // use TA directly. Refresh both after restoring or reshaping the ground.
+    J.push(() => {tTA.value.needsUpdate = true});
+    return J
   }
   const WALK = [[40,110],[150,150],[215,90],[95,70],[180,170]]
   if (!Q?.has?.('show')) {
